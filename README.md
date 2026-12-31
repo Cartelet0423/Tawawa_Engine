@@ -1,5 +1,7 @@
 # Tawawa Engine
 
+[**Live demo (GitHub Pages)**](https://cartelet0423.github.io/Tawawa_Engine/)
+
 An anatomically inspired, interactive breast soft-tissue physics simulator for the web.
 
 An independent project inspired by the [OpenOPPAI initiative](https://openoppai.com/). It is not an official OpenOPPAI implementation.
@@ -24,6 +26,8 @@ python3 -m http.server 8000
 ```
 
 Visit `http://localhost:8000/`. The demo loads Three.js r128 from cdnjs; an internet connection is required to load that dependency. Device motion input may require HTTPS or localhost, a supported device and permission. The interface supports Japanese and English. Auto mode follows the browser’s preferred languages (English fallback); choose a language in View → Language to override it. The selection is saved locally when browser storage is available.
+
+Device motion input uses a time-based two-pole low-pass filter (4 Hz combined cutoff) for shake acceleration and a separate 1 Hz gravity estimate.
 
 ## Source and build
 
@@ -50,6 +54,7 @@ No package installation or bundler is required for the build. Use Python 3 and N
 python3 scripts/build.py
 python3 scripts/build.py --check
 node tests/physics.test.cjs
+node tests/sensors.test.cjs
 node tests/i18n.test.cjs
 ```
 

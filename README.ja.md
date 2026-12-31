@@ -1,5 +1,7 @@
 # たわわエンジン / Tawawa Engine
 
+[**デモを開く（GitHub Pages）**](https://cartelet0423.github.io/Tawawa_Engine/)
+
 乳房の解剖学的な支持構造を参考にした、ブラウザ上で動作するリアルタイム軟組織物理シミュレーターです。
 
 [OpenOPPAI](https://openoppai.com/) に着想を得た独立プロジェクトであり、OpenOPPAI公式実装ではありません。
@@ -25,6 +27,8 @@ python3 -m http.server 8000
 
 Three.js r128をCDNから読み込むため、その取得にはインターネット接続が必要です。端末のモーションセンサーにはHTTPSまたはlocalhost、端末・ブラウザの対応、権限許可が必要な場合があります。UIは日英対応で、初期設定の「自動」はブラウザの優先言語に従います（対応言語がない場合は英語）。「表示」→「言語」で手動切り替えができ、ブラウザの保存機能が利用可能なら次回も設定を保持します。
 
+端末の揺動加速度は実時間基準の2段ローパス（合成遮断周波数4 Hz）、重力方向は別の1 Hzローパスで平滑化します。
+
 ## 開発方法
 
 `src/` に物理演算・リグ・描画・入力・UI、`assets/` にメッシュおよび事前計算データを配置しています。ルートの `index.html` はGitHub Pages向けの生成物です。
@@ -33,6 +37,7 @@ Three.js r128をCDNから読み込むため、その取得にはインターネ�
 python3 scripts/build.py          # HTML生成
 python3 scripts/build.py --check  # ソースと生成物の一致確認
 node tests/physics.test.cjs       # 物理演算の簡易テスト
+node tests/sensors.test.cjs
 node tests/i18n.test.cjs          # 言語切り替えのテスト
 ```
 

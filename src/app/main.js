@@ -32,6 +32,7 @@ function loop(now) {
   const t0 = performance.now();
   const substeps = 12, h = (1 / 60) / substeps;
   const damp = Math.exp(-4.6 * h), dampRel = Math.exp(-11.5 * h);
+  decayStaleSensorInput(now);
   const drv = computeAnimationForces(state.animT);
 
   const sLinNow = Math.cbrt(state.sizeScale);

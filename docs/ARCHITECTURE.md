@@ -18,7 +18,7 @@ This extraction preserves the original classic JavaScript execution order. The b
 | `src/render/anatomy.js` | Internal anatomy, contact plane and interaction marker visualization. |
 | `src/render/bra.js` | Surface-bound garment geometry and shoulder anchor / cup functions used by physics. |
 | `src/render/pasties.js` | Surface-bound tape visualization. |
-| `src/input/sensors.js` | DeviceMotion, DeviceOrientation and Generic Sensor API. |
+| `src/input/sensors.js` | DeviceMotion, DeviceOrientation and Generic Sensor API; source arbitration, 4 Hz two-pole shake low-pass, 1 Hz gravity estimate and stale-input decay. |
 | `src/input/shake-pad.js` | Pointer events and continuous acceleration easing. |
 | `src/input/animation.js` | Effective acceleration and torso animation presets. |
 | `src/app/state.js` | Application controls and runtime state. |

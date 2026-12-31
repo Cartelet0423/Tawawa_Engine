@@ -29,6 +29,7 @@ const state = {
   sGrav: [0, -9.81, 0],
   sLin: [0, 0, 0],
   sCount: 0,
+  sGravityValid: false,
   prevOri: null,
   genAccel: null,
   genLin: null,

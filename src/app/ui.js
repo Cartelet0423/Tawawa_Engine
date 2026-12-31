@@ -21,7 +21,7 @@ document.getElementById('btn-panel').onclick = () => panelEl.classList.toggle('h
 document.getElementById('btn-xray').onclick = () => setView(state.view === 'xray' ? 'skin' : 'xray');
 document.getElementById('btn-sensor').onclick = toggleSensor;
 document.getElementById('btn-sensor-top').onclick = toggleSensor;
-document.getElementById('btn-sensor-cal').onclick = () => { state.sCount = 0; state.sLin = [0, 0, 0]; };
+document.getElementById('btn-sensor-cal').onclick = resetSensorFilter;
 document.getElementById('chk-sensor-tilt').onchange = e => { state.sensorTilt = e.target.checked; };
 document.getElementById('rng-sens').oninput = e => {
   state.sensorSens = parseFloat(e.target.value);

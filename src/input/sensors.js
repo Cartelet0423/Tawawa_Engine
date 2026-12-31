@@ -7,72 +7,117 @@ function rotateScreenXY(x, y) {
   return [x, y];
 }
 
-function feedAccelSample(src, gxRaw, gyRaw, gzRaw, lxRaw, lyRaw, lzRaw) {
-  const [gx, gy] = rotateScreenXY(gxRaw, gyRaw);
-  const gz = gzRaw;
-  const alpha = 0.84;
-  if (state.sCount === 0) {
-    state.sGrav[0] = -gx; state.sGrav[1] = -gy; state.sGrav[2] = -gz;
-  } else {
-    state.sGrav[0] = alpha * state.sGrav[0] + (1 - alpha) * (-gx);
-    state.sGrav[1] = alpha * state.sGrav[1] + (1 - alpha) * (-gy);
-    state.sGrav[2] = alpha * state.sGrav[2] + (1 - alpha) * (-gz);
-  }
-  state.sCount++;
-  state.sensorSource = src;
+// Two identical continuous-time poles; their combined -3 dB frequency is 4 Hz.
+// Exact zero-order-hold update makes the time constants independent of sample rate.
+const SENSOR_SHAKE_CUTOFF_HZ = 4;
+const SENSOR_SHAKE_OMEGA = 2 * Math.PI * SENSOR_SHAKE_CUTOFF_HZ / Math.sqrt(Math.SQRT2 - 1);
+const SENSOR_GRAVITY_OMEGA = 2 * Math.PI * 1.0;
+const SENSOR_STALE_MS = 250;
+const sensorFilter = { last: null, decayLast: null, stage: [0, 0, 0] };
 
-  let lx, ly, lz;
-  if (lxRaw !== null && lyRaw !== null) {
-    const [rx, ry] = rotateScreenXY(lxRaw, lyRaw);
-    lx = -rx; ly = -ry; lz = -(lzRaw || 0);
-  } else {
-    lx = -(gx + state.sGrav[0]);
-    ly = -(gy + state.sGrav[1]);
-    lz = -(gz + state.sGrav[2]);
+function resetSensorFilter() {
+  sensorFilter.last = null;
+  sensorFilter.decayLast = null;
+  sensorFilter.stage.fill(0);
+  state.sCount = 0;
+  state.sLin.fill(0);
+  state.sGravityValid = false;
+  state.prevOri = null;
+  state.sensorSource = '';
+}
+
+function filterShake(target, dt) {
+  const q = SENSOR_SHAKE_OMEGA * dt;
+  const e = Math.exp(-q);
+  const a = -Math.expm1(-q);
+  for (let i = 0; i < 3; i++) {
+    const old = sensorFilter.stage[i];
+    // Exact response of two cascaded first-order filters to a held input.
+    state.sLin[i] = e * state.sLin[i] + q * e * old + (a - q * e) * target[i];
+    sensorFilter.stage[i] = e * old + a * target[i];
+  }
+}
+
+function acceptsSensorSource(src, now) {
+  // Do not interleave DeviceMotion and Generic Sensor readings. Orientation is fallback only.
+  return !state.sensorSource || state.sensorSource === src ||
+    (state.sensorSource === 'Orientation' && src !== 'Orientation') ||
+    sensorFilter.last === null || now - sensorFilter.last > SENSOR_STALE_MS;
+}
+
+function feedAccelSample(src, gxRaw, gyRaw, gzRaw, lxRaw, lyRaw, lzRaw, now = performance.now()) {
+  const hasG = [gxRaw, gyRaw, gzRaw].every(Number.isFinite);
+  const hasL = [lxRaw, lyRaw, lzRaw].every(Number.isFinite);
+  if ((!hasG && !hasL) || !Number.isFinite(now) || !acceptsSensorSource(src, now)) return;
+  const restart = sensorFilter.last === null || state.sensorSource !== src || now - sensorFilter.last > SENSOR_STALE_MS;
+  if (restart) {
+    sensorFilter.stage.fill(0);
+    state.sLin.fill(0);
+    state.sGravityValid = false;
+    state.sCount = 0;
+  }
+  const dt = restart ? 1 / 60 : Math.max(0, (now - sensorFilter.last) / 1000);
+  sensorFilter.last = now;
+  sensorFilter.decayLast = null;
+  state.sensorSource = src;
+  state.sCount++;
+
+  let gx = 0, gy = 0, gz = 0, lx = 0, ly = 0, lz = 0;
+  if (hasG) { [gx, gy] = rotateScreenXY(gxRaw, gyRaw); gz = gzRaw; }
+  if (hasL) { [lx, ly] = rotateScreenXY(lxRaw, lyRaw); lz = lzRaw; }
+  if (hasG) {
+    // Motion APIs report gravity-inclusive acceleration; subtract measured linear acceleration
+    // before estimating tilt. Orientation already supplies gravity alone.
+    const removeLinear = hasL && src !== 'Orientation';
+    const grav = [-(gx - (removeLinear ? lx : 0)), -(gy - (removeLinear ? ly : 0)), -(gz - (removeLinear ? lz : 0))];
+    if (Math.hypot(...grav) > 0.1) {
+      const alpha = state.sGravityValid ? -Math.expm1(-SENSOR_GRAVITY_OMEGA * dt) : 1;
+      for (let i = 0; i < 3; i++) state.sGrav[i] += alpha * (grav[i] - state.sGrav[i]);
+      state.sGravityValid = true;
+    }
+  }
+  if (!hasL && hasG && state.sGravityValid) {
+    // Fallback: remove the slow gravity estimate from total acceleration.
+    lx = gx + state.sGrav[0]; ly = gy + state.sGrav[1]; lz = gz + state.sGrav[2];
   }
   const s = state.sensorSens;
-  state.sLin[0] = 0.50 * state.sLin[0] + 0.50 * clamp(lx * s, -34, 34);
-  state.sLin[1] = 0.50 * state.sLin[1] + 0.50 * clamp(ly * s, -34, 34);
-  state.sLin[2] = 0.50 * state.sLin[2] + 0.50 * clamp(lz * s, -34, 34);
+  filterShake([lx, ly, lz].map(v => clamp(-v * s, -34, 34)), dt);
+}
+
+function decayStaleSensorInput(now) {
+  if (!state.sensorOn || sensorFilter.last === null || now - sensorFilter.last <= SENSOR_STALE_MS) return;
+  const from = sensorFilter.decayLast ?? sensorFilter.last + SENSOR_STALE_MS;
+  filterShake([0, 0, 0], Math.max(0, (now - from) / 1000));
+  sensorFilter.decayLast = now;
 }
 
 function onDeviceMotion(e) {
   if (!state.sensorOn) return;
   const ag = e.accelerationIncludingGravity;
   const al = e.acceleration;
-  const hasG = ag && (ag.x !== null || ag.y !== null || ag.z !== null);
-  const hasL = al && (al.x !== null || al.y !== null || al.z !== null);
-  if (!hasG && !hasL) return;
-  feedAccelSample(
-    'DeviceMotion',
-    hasG ? (ag.x || 0) : 0,
-    hasG ? (ag.y || 0) : 9.81,
-    hasG ? (ag.z || 0) : 0,
-    hasL ? (al.x || 0) : null,
-    hasL ? (al.y || 0) : null,
-    hasL ? (al.z || 0) : null
-  );
+  feedAccelSample('DeviceMotion', ag?.x ?? null, ag?.y ?? null, ag?.z ?? null,
+    al?.x ?? null, al?.y ?? null, al?.z ?? null);
 }
 
 // Fallback: DeviceOrientation (gravity from beta/gamma + angular-flick impulse)
 function onDeviceOrientation(e) {
-  if (!state.sensorOn || state.sensorSource === 'DeviceMotion' || state.sensorSource === 'Accelerometer') return;
-  if (e.beta === null && e.gamma === null) return;
-  const b = (e.beta || 0) * Math.PI / 180;
-  const g = (e.gamma || 0) * Math.PI / 180;
+  const now = performance.now();
+  if (!state.sensorOn || !acceptsSensorSource('Orientation', now)) return;
+  if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
+  const b = e.beta * Math.PI / 180;
+  const g = e.gamma * Math.PI / 180;
   const gxRaw = 9.81 * Math.sin(g) * Math.cos(b);
   const gyRaw = 9.81 * Math.sin(b);
   const gzRaw = 9.81 * Math.cos(g) * Math.cos(b);
-  const now = performance.now();
   let lx = 0, ly = 0, lz = 0;
-  if (state.prevOri) {
+  if (state.sensorSource === 'Orientation' && state.prevOri && now - state.prevOri.t <= SENSOR_STALE_MS) {
     const dt = Math.max(0.012, (now - state.prevOri.t) / 1000);
     lx = clamp((gxRaw - state.prevOri.gx) / dt * 0.45, -24, 24);
     ly = clamp((gyRaw - state.prevOri.gy) / dt * 0.45, -24, 24);
     lz = clamp((gzRaw - state.prevOri.gz) / dt * 0.45, -24, 24);
   }
   state.prevOri = { t: now, gx: gxRaw, gy: gyRaw, gz: gzRaw };
-  feedAccelSample('Orientation', gxRaw, gyRaw, gzRaw, lx, ly, lz);
+  feedAccelSample('Orientation', gxRaw, gyRaw, gzRaw, lx, ly, lz, now);
 }
 
 function stopSensor(messageKey) {
@@ -83,7 +128,7 @@ function stopSensor(messageKey) {
   try { if (state.genAccel) state.genAccel.stop(); } catch (_) {}
   try { if (state.genLin) state.genLin.stop(); } catch (_) {}
   state.genAccel = null; state.genLin = null;
-  state.sLin = [0, 0, 0]; state.sensorSource = ''; state.prevOri = null;
+  resetSensorFilter();
 
   const btnS = document.getElementById('btn-sensor');
   const btnTop = document.getElementById('btn-sensor-top');
@@ -126,10 +171,7 @@ async function toggleSensor() {
   }
 
   state.sensorOn = true;
-  state.sCount = 0;
-  state.sensorSource = '';
-  state.sLin = [0, 0, 0];
-  state.prevOri = null;
+  resetSensorFilter();
   setUIMessage(btnS, 'sensor.connecting');
   btnS.classList.add('sensor-on');
   btnTop.classList.add('sensor-on');
@@ -150,20 +192,16 @@ async function toggleSensor() {
       if (typeof LinearAccelerationSensor !== 'undefined') {
         try {
           const lin = new LinearAccelerationSensor({ frequency: 60 });
-          lin.addEventListener('reading', () => { linLast = [lin.x || 0, lin.y || 0, lin.z || 0]; });
+          lin.addEventListener('reading', () => { linLast = { xyz: [lin.x, lin.y, lin.z], time: performance.now() }; });
           lin.start();
           state.genLin = lin;
         } catch (_) {}
       }
       acc.addEventListener('reading', () => {
         if (!state.sensorOn) return;
-        feedAccelSample(
-          'Accelerometer',
-          acc.x || 0, acc.y || 0, acc.z || 0,
-          linLast ? linLast[0] : null,
-          linLast ? linLast[1] : null,
-          linLast ? linLast[2] : null
-        );
+        const now = performance.now();
+        const xyz = linLast && now - linLast.time <= 100 ? linLast.xyz : [null, null, null];
+        feedAccelSample('Accelerometer', acc.x, acc.y, acc.z, ...xyz, now);
       });
       acc.addEventListener('error', ev => { genErr = ev.error ? ev.error.name : 'Error'; });
       acc.start();

@@ -2,7 +2,7 @@ function computeAnimationForces(t) {
   const cX = Math.cos(state.poseRotX), sX = Math.sin(state.poseRotX);
   const cZ = Math.cos(state.poseRotZ), sZ = Math.sin(state.poseRotZ);
   let gBase = [-state.gMag * cX * sZ, -state.gMag * cX * cZ, state.gMag * sX];
-  if (state.sensorOn && state.sensorTilt && state.sCount > 3) {
+  if (state.sensorOn && state.sensorTilt && state.sCount > 3 && state.sGravityValid) {
     const gm = Math.hypot(state.sGrav[0], state.sGrav[1], state.sGrav[2]) || 9.81;
     const sc = 9.81 / gm;
     gBase = [state.sGrav[0]*sc, state.sGrav[1]*sc, state.sGrav[2]*sc];

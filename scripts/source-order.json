@@ -1,0 +1,23 @@
+[
+  "src/app/i18n.js",
+  "assets/model-data.js",
+  "src/shared/math.js",
+  "src/render/camera.js",
+  "src/render/scene.js",
+  "src/physics/state.js",
+  "src/render/body.js",
+  "src/rig/shoulder.js",
+  "src/render/subdivision.js",
+  "src/physics/patch.js",
+  "src/render/anatomy.js",
+  "src/physics/solver.js",
+  "src/physics/contact.js",
+  "src/render/bra.js",
+  "src/render/pasties.js",
+  "src/app/state.js",
+  "src/input/sensors.js",
+  "src/input/shake-pad.js",
+  "src/input/animation.js",
+  "src/app/ui.js",
+  "src/app/main.js"
+]

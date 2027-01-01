@@ -59,3 +59,9 @@ function stepPadEasing(dt) {
   }
 }
 
+const _animOut = {
+  gL: new Float64Array(3),
+  gR: new Float64Array(3),
+  visPos: new Float64Array(3),
+  visRot: new Float64Array(3)
+};

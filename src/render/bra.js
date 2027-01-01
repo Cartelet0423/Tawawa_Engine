@@ -1,4 +1,3 @@
-// =====================================================================
 // Multi-API Android/iOS Sensor Manager + Virtual Shake Pad + Paced Animations
 // =====================================================================
 
@@ -82,19 +81,41 @@ const BRA = (() => {
   const nHiV = (hiPosRest.length / 3) | 0;
   const nHiT = (hiIdx.length / 3) | 0;
 
-  // Build spatial hash over hiPosRest (torso-only, excluding outer arms |x| > 0.155) for fast surface projection
+  // Build Y-bucket spatial index over hiPosRest torso triangles (|x| < 0.158) for ~20x faster startup binding
   const bTriA3 = new Int32Array(nHiT);
   const bTriB3 = new Int32Array(nHiT);
   const bTriC3 = new Int32Array(nHiT);
-  const bTriValid = new Uint8Array(nHiT);
+  const bValidList = [];
+  let bYMin = 1e9, bYMax = -1e9;
   for (let ti = 0; ti < nHiT; ti++) {
     const a = hiIdx[ti * 3], b = hiIdx[ti * 3 + 1], c = hiIdx[ti * 3 + 2];
     const a3 = a * 3, b3 = b * 3, c3 = c * 3;
     bTriA3[ti] = a3; bTriB3[ti] = b3; bTriC3[ti] = c3;
     if (Math.abs(hiPosRest[a3]) < 0.158 && Math.abs(hiPosRest[b3]) < 0.158 && Math.abs(hiPosRest[c3]) < 0.158) {
-      bTriValid[ti] = 1;
+      bValidList.push(ti);
+      const y0 = hiPosRest[a3 + 1], y1 = hiPosRest[b3 + 1], y2 = hiPosRest[c3 + 1];
+      const mn = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
+      const mx = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
+      if (mn < bYMin) bYMin = mn;
+      if (mx > bYMax) bYMax = mx;
     }
   }
+  const bValidTris = new Int32Array(bValidList);
+  const B_NY = 64;
+  const bInvSpanY = B_NY / Math.max(1e-4, bYMax - bYMin + 1e-4);
+  const bYBuckets = Array.from({ length: B_NY }, () => []);
+  for (let k = 0; k < bValidTris.length; k++) {
+    const ti = bValidTris[k];
+    const y0 = hiPosRest[bTriA3[ti] + 1], y1 = hiPosRest[bTriB3[ti] + 1], y2 = hiPosRest[bTriC3[ti] + 1];
+    const mn = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
+    const mx = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
+    let lo = Math.floor((mn - bYMin) * bInvSpanY);
+    let hi = Math.floor((mx - bYMin) * bInvSpanY);
+    if (lo < 0) lo = 0; else if (lo >= B_NY) lo = B_NY - 1;
+    if (hi < 0) hi = 0; else if (hi >= B_NY) hi = B_NY - 1;
+    for (let b = lo; b <= hi; b++) bYBuckets[b].push(ti);
+  }
+  const bYBucketArr = bYBuckets.map(arr => new Int32Array(arr));
 
   // Exact closest point on triangle (returns [qx,qy,qz, u,v,w])
   const _bcp = new Float64Array(6);
@@ -136,10 +157,13 @@ const BRA = (() => {
 
   // Raycast from (0, y, zc) along (sin(th), 0, cos(th)) onto hiPosRest torso triangles -> exact (ti, u, v, w)
   function rayBindTorso(y, th, zc) {
+    let by = Math.floor((y - bYMin) * bInvSpanY);
+    if (by < 0 || by >= B_NY) return null;
+    const tris = bYBucketArr[by];
     const dx = Math.sin(th), dz = Math.cos(th);
     let bestT = -1, bestTi = -1, bu = 1, bv = 0, bw = 0;
-    for (let ti = 0; ti < nHiT; ti++) {
-      if (!bTriValid[ti]) continue;
+    for (let k = 0; k < tris.length; k++) {
+      const ti = tris[k];
       const a3 = bTriA3[ti], b3 = bTriB3[ti], c3 = bTriC3[ti];
       const y0 = hiPosRest[a3 + 1], y1 = hiPosRest[b3 + 1], y2 = hiPosRest[c3 + 1];
       if ((y0 < y && y1 < y && y2 < y) || (y0 > y && y1 > y && y2 > y)) continue;
@@ -172,8 +196,8 @@ const BRA = (() => {
   // Closest-point bind to hiPosRest torso triangles (for cups, gore, straps)
   function closestBindTorso(px, py, pz, sideFilter, zFilter) {
     let bestD2 = 1e9, bestTi = 0, bu = 1, bv = 0, bw = 0;
-    for (let ti = 0; ti < nHiT; ti++) {
-      if (!bTriValid[ti]) continue;
+    for (let k = 0; k < bValidTris.length; k++) {
+      const ti = bValidTris[k];
       const a3 = bTriA3[ti], b3 = bTriB3[ti], c3 = bTriC3[ti];
       const ax = hiPosRest[a3], ay = hiPosRest[a3 + 1], az = hiPosRest[a3 + 2];
       const bx = hiPosRest[b3], by = hiPosRest[b3 + 1], bz = hiPosRest[b3 + 2];
@@ -221,7 +245,15 @@ const BRA = (() => {
     return entry;
   }
 
-  // Helper to build a smooth tube/piping along a sequence of bindings
+  // Precomputed unit circle lookup for 6-segment piping tubes (eliminates ~1000 cos/sin calls/frame)
+  const _tubeCos = new Float32Array(6), _tubeSin = new Float32Array(6);
+  for (let r = 0; r < 6; r++) {
+    const ang = (r / 6) * Math.PI * 2;
+    _tubeCos[r] = Math.cos(ang);
+    _tubeSin[r] = Math.sin(ang);
+  }
+
+  // Helper to build a smooth tube/piping along a sequence of bindings (with analytic normal buffer)
   const boundTubes = [];
   function createBoundTube(bindings, surfOffset, radius, material) {
     const N = bindings.length;
@@ -234,6 +266,7 @@ const BRA = (() => {
       bu[i] = bi.u; bv[i] = bi.v; bw[i] = bi.w;
     }
     const posArr = new Float32Array(N * RSEG * 3);
+    const nrmArr = new Float32Array(N * RSEG * 3);
     const idx = [];
     for (let k = 0; k < N - 1; k++) {
       for (let r = 0; r < RSEG; r++) {
@@ -245,10 +278,11 @@ const BRA = (() => {
     }
     const geoT = new THREE.BufferGeometry();
     geoT.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    geoT.setAttribute('normal', new THREE.BufferAttribute(nrmArr, 3));
     geoT.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));
     const mesh = new THREE.Mesh(geoT, material);
     braGroup.add(mesh);
-    const entry = { N, RSEG, a3, b3, c3, bu, bv, bw, surfOffset, radius, posArr, cPos: new Float32Array(N * 3), cNrm: new Float32Array(N * 3), geo: geoT, mesh, baseMat: material };
+    const entry = { N, RSEG, a3, b3, c3, bu, bv, bw, surfOffset, radius, posArr, nrmArr, cPos: new Float32Array(N * 3), cNrm: new Float32Array(N * 3), geo: geoT, mesh, baseMat: material };
     boundTubes.push(entry);
     return entry;
   }
@@ -289,8 +323,8 @@ const BRA = (() => {
   // Raycast vertically downward from y=+0.30 at (x, z) onto hiPosRest torso triangles (for shoulder crest)
   function rayBindShoulderTop(x, z) {
     let bestY = -1e9, bestTi = -1, bu = 1, bv = 0, bw = 0;
-    for (let ti = 0; ti < nHiT; ti++) {
-      if (!bTriValid[ti]) continue;
+    for (let k = 0; k < bValidTris.length; k++) {
+      const ti = bValidTris[k];
       const a3 = bTriA3[ti], b3 = bTriB3[ti], c3 = bTriC3[ti];
       const x0 = hiPosRest[a3], z0 = hiPosRest[a3 + 2];
       const x1 = hiPosRest[b3], z1 = hiPosRest[b3 + 2];
@@ -313,9 +347,12 @@ const BRA = (() => {
 
   // Horizontal raycast at fixed (x, y) in +Z (dirZ=+1, front) or -Z (dirZ=-1, back)
   function rayBindZ(x, y, dirZ) {
+    const by = Math.floor((y - bYMin) * bInvSpanY);
+    if (by < 0 || by >= B_NY) return null;
+    const tris = bYBucketArr[by];
     let bestZ = dirZ > 0 ? -1e9 : 1e9, bestTi = -1, bu = 1, bv = 0, bw = 0;
-    for (let ti = 0; ti < nHiT; ti++) {
-      if (!bTriValid[ti]) continue;
+    for (let k = 0; k < tris.length; k++) {
+      const ti = tris[k];
       const a3 = bTriA3[ti], b3 = bTriB3[ti], c3 = bTriC3[ti];
       const x0 = hiPosRest[a3], y0 = hiPosRest[a3 + 1];
       const x1 = hiPosRest[b3], y1 = hiPosRest[b3 + 1];
@@ -502,6 +539,7 @@ const BRA = (() => {
       bu[k] = bi.u; bv[k] = bi.v; bw[k] = bi.w;
     }
     const sPos = new Float32Array(N_STR * 2 * 3);
+    const sNrm = new Float32Array(N_STR * 2 * 3);
     const sUv  = new Float32Array(N_STR * 2 * 2);
     const sIdx = [];
     for (let k = 0; k < N_STR; k++) {
@@ -514,6 +552,7 @@ const BRA = (() => {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(sNrm, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(sUv, 2));
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(sIdx), 1));
     const m = new THREE.Mesh(g, matBraTrim);
@@ -523,7 +562,7 @@ const BRA = (() => {
     const ring = new THREE.Mesh(new THREE.BoxGeometry(0.0085, 0.0065, 0.0018), matBraHardware);
     braGroup.add(ring);
 
-    return { a3, b3, c3, bu, bv, bw, geo: g, mesh: m, ring, arr: sPos, cPos: new Float32Array(N_STR * 3), cNrm: new Float32Array(N_STR * 3) };
+    return { a3, b3, c3, bu, bv, bw, geo: g, mesh: m, ring, arr: sPos, nrmArr: sNrm, cPos: new Float32Array(N_STR * 3), cNrm: new Float32Array(N_STR * 3) };
   });
 
   function evalBind(hPos, hNrm, bi, off, outP, outN) {
@@ -655,10 +694,10 @@ const BRA = (() => {
       bm.geo.attributes.normal.needsUpdate = true;
     }
 
-    // 2) Update underwire & lace piping tubes
+    // 2) Update underwire & lace piping tubes (precomputed cos/sin LUT + analytic normals -> zero computeVertexNormals!)
     for (let t = 0; t < boundTubes.length; t++) {
       const bt = boundTubes[t];
-      const N = bt.N, RSEG = bt.RSEG, cPos = bt.cPos, cNrm = bt.cNrm, arr = bt.posArr;
+      const N = bt.N, RSEG = bt.RSEG, cPos = bt.cPos, cNrm = bt.cNrm, arr = bt.posArr, nArr = bt.nrmArr;
       const rad = bt.radius, off = bt.surfOffset;
       for (let k = 0; k < N; k++) {
         const ia = bt.a3[k], ib = bt.b3[k], ic = bt.c3[k];
@@ -686,17 +725,21 @@ const BRA = (() => {
         let bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
         const invB = 1.0 / (Math.sqrt(bx * bx + by * by + bz * bz) || 1e-8);
         bx *= invB; by *= invB; bz *= invB;
+        const kOff = k * RSEG;
         for (let r = 0; r < RSEG; r++) {
-          const ang = (r / RSEG) * Math.PI * 2;
-          const ca = Math.cos(ang) * rad, sa = Math.sin(ang) * rad;
-          const p3 = (k * RSEG + r) * 3;
-          arr[p3]     = px + nx * ca + bx * sa;
-          arr[p3 + 1] = py + ny * ca + by * sa;
-          arr[p3 + 2] = pz + nz * ca + bz * sa;
+          const c0 = _tubeCos[r], s0 = _tubeSin[r];
+          const rnx = nx * c0 + bx * s0, rny = ny * c0 + by * s0, rnz = nz * c0 + bz * s0;
+          const p3 = (kOff + r) * 3;
+          arr[p3]      = px + rnx * rad;
+          arr[p3 + 1]  = py + rny * rad;
+          arr[p3 + 2]  = pz + rnz * rad;
+          nArr[p3]     = rnx;
+          nArr[p3 + 1] = rny;
+          nArr[p3 + 2] = rnz;
         }
       }
       bt.geo.attributes.position.needsUpdate = true;
-      bt.geo.computeVertexNormals();
+      bt.geo.attributes.normal.needsUpdate = true;
     }
 
     // 3) Update bow & back clasp positions
@@ -709,11 +752,11 @@ const BRA = (() => {
       claspGroup.position.set(_tmpP[0], _tmpP[1], _tmpP[2]);
     }
 
-    // 4) Update taut shoulder straps + metallic adjuster rings (NO inward smoothing -> zero shoulder clipping!)
+    // 4) Update taut shoulder straps + metallic adjuster rings (analytic normals -> zero computeVertexNormals!)
     const halfW = 0.0036;
     for (let s = 0; s < 2; s++) {
       const st = straps[s];
-      const cPos = st.cPos, cNrm = st.cNrm, arr = st.arr;
+      const cPos = st.cPos, cNrm = st.cNrm, arr = st.arr, nArr = st.nrmArr;
       for (let k = 0; k < N_STR; k++) {
         const ia = st.a3[k], ib = st.b3[k], ic = st.c3[k];
         const u = st.bu[k], v = st.bv[k], w = st.bw[k];
@@ -741,11 +784,13 @@ const BRA = (() => {
         const invS = halfW / (Math.sqrt(sx * sx + sy * sy + sz * sz) || 1e-8);
         sx *= invS; sy *= invS; sz *= invS;
         const o0 = k * 6;
-        arr[o0]     = px - sx; arr[o0 + 1] = py - sy; arr[o0 + 2] = pz - sz;
-        arr[o0 + 3] = px + sx; arr[o0 + 4] = py + sy; arr[o0 + 5] = pz + sz;
+        arr[o0]      = px - sx; arr[o0 + 1]  = py - sy; arr[o0 + 2]  = pz - sz;
+        arr[o0 + 3]  = px + sx; arr[o0 + 4]  = py + sy; arr[o0 + 5]  = pz + sz;
+        nArr[o0]     = ox;      nArr[o0 + 1] = oy;      nArr[o0 + 2] = oz;
+        nArr[o0 + 3] = ox;      nArr[o0 + 4] = oy;      nArr[o0 + 5] = oz;
       }
       st.geo.attributes.position.needsUpdate = true;
-      st.geo.computeVertexNormals();
+      st.geo.attributes.normal.needsUpdate = true;
       // Place adjuster ring on back strap (~80% along strap)
       const rk = Math.round(N_STR * 0.80) * 3;
       st.ring.position.set(cPos[rk], cPos[rk + 1], cPos[rk + 2]);

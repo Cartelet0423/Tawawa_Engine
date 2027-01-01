@@ -8,8 +8,8 @@ This extraction preserves the original classic JavaScript execution order. The b
 | `src/shared/math.js` | Base64 decoders and clamp. |
 | `src/physics/state.js` | Rest coordinates `V0_REST`, pose-dependent reference `V0`, positions `X`, velocities `V`, topology and rib parameters. |
 | `src/physics/patch.js` | `initPatch`, caches and two patch instances. |
-| `src/physics/solver.js` | Rib/arm projection, parameter caching, `stepPatchV14_4`: gravity, gland/duct dynamics, ligaments, skin forces, damping, garment support and volume/contact projection. |
-| `src/physics/contact.js` | Bilateral contact broad phase, vertex/triangle projection and gland-node repulsion. |
+| `src/physics/solver.js` | Rib/arm projection, rod and fixture transforms, parameter caching, local self-intersection correction, `stepPatchV14_4`: gravity, gland/duct dynamics, ligaments, skin forces, damping, garment support and volume/contact projection. |
+| `src/physics/contact.js` | Bilateral contact broad phase, vertex/triangle projection, gland-node repulsion and rigid-contact re-projection. |
 | `src/rig/shoulder.js` | Hybrid DQS/LBS, clavicle/arm transforms, attachment movement, render vertices, Taubin geometry smoothing, non-dynamic vertex-normal smoothing and collision capsules. |
 | `src/render/camera.js` | Orbit, pan, zoom and pointer dispatch. |
 | `src/render/scene.js` | Renderer, scene, camera, lights, materials and contact shaders. |
@@ -21,6 +21,7 @@ This extraction preserves the original classic JavaScript execution order. The b
 | `src/input/sensors.js` | DeviceMotion, DeviceOrientation and Generic Sensor API; source arbitration, 4 Hz two-pole shake low-pass, 1 Hz gravity estimate and stale-input decay. |
 | `src/input/shake-pad.js` | Pointer events and continuous acceleration easing. |
 | `src/input/animation.js` | Effective acceleration and torso animation presets. |
+| `src/app/i18n.js` | Japanese and English static and dynamic UI translations. |
 | `src/app/state.js` | Application controls and runtime state. |
 | `src/app/i18n.js` | Japanese/English strings, browser language detection, saved preference and dynamic message localization. |
 | `src/app/ui.js` | DOM bindings, view modes, interaction and arm pose controls. |
@@ -35,10 +36,10 @@ The build order is authoritative in `scripts/source-order.json`. Some functions 
 - Render body: 7,272 vertices, 14,088 triangles (excluding caps and additional visual objects).
 - Each breast patch: 123 dynamic skin vertices, 436 edges, 401 bending hinges, 6 gland nodes and 15 duct edges.
 
-The tests execute the original solver with garment support disabled and rest-pose collision capsules, for five conditions. They do not verify WebGL, sensor permissions, changing shoulder poses, garment rendering, or medical validity.
+The tests execute the original solver with garment support disabled and rest-pose collision capsules, for seven conditions, including a 3.2× volume walk-force case and static rod contact. They do not verify WebGL, sensor permissions, changing shoulder poses, garment rendering, or medical validity.
 
 ## Build and maintenance
 
-`python3 scripts/build.py` produces `index.html` with byte-preserving concatenation. No minification, transpilation, CDN changes or runtime module fetches are introduced. The application remains a single HTML file plus the existing external Three.js dependency. Do not manually edit `index.html`; edit its inputs and rebuild. The original source extraction was verified against the supplied distribution file byte for byte.
+`python3 scripts/build.py` produces `index.html` with byte-preserving concatenation. No minification, transpilation, CDN changes or runtime module fetches are introduced. The application remains a single HTML file plus the existing external Three.js dependency. Do not manually edit `index.html`; edit its inputs and rebuild. The physics, rig and rendering blocks are preserved from the supplied v14.36 revision (4); the release-only integration restores bilingual UI, attribution and the previous sensor filter. The solver is not a guaranteed continuous non-penetration method.
 
 UI strings are centralized in `src/app/i18n.js`. Static elements use `data-i18n`; dynamic messages use `setUIMessage(element, key, params)` to retain their current meaning when the locale changes. Language changes do not recreate the simulation or reset control values.

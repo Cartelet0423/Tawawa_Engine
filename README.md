@@ -11,10 +11,10 @@ An independent project inspired by the [OpenOPPAI initiative](https://openoppai.
 ## Features
 
 - Real-time, surface-based soft-tissue dynamics with internal gland nodes, duct springs and Cooper's ligament constraints.
-- Adjustable tissue volume, ligament elongation and progressive ligament failure.
+- Adjustable tissue volume and firmness, ligament elongation and progressive ligament failure.
 - Standing, supine, prone, side-lying and zero-gravity poses; motion presets and device motion input.
 - Shoulder and upper-arm articulation using hybrid dual-quaternion / linear blend skinning, coupled to breast attachment positions and arm collision capsules.
-- Bilateral breast contact, direct pointer interaction, a tiltable contact plane with friction and lateral compression.
+- Bilateral breast contact, local self-intersection correction, direct pointer interaction, world-fixed glass plates and a movable rod with adjustable diameter, orientation and friction.
 - Adjustable garment support and gathering, with a surface-bound garment visualization; skin, grid, X-ray and wireframe views.
 
 ## Run the demo
@@ -66,10 +66,10 @@ The solver uses a coarse surface mesh with sparse internal mass nodes and force/
 
 ## Contributing and licensing
 
-Issues and pull requests are welcome once the repository is public. Describe the behavior being changed, include a reproducible test or comparison where possible, and regenerate `index.html` when changing sources.
+Issues and pull requests are welcome. Describe the behavior being changed, include a reproducible test or comparison where possible, and regenerate `index.html` when changing sources.
 
 ### Asset credits
 
 Body mesh adapted from [basemash_female_facetypeC](https://sketchfab.com/3d-models/basemash-female-facetypec-1d2ccc938e2445098d4077130d7ef8d3) by [HyeonE](https://sketchfab.com/shindh0021), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modified and processed for the simulation (cropped torso geometry, simulation/rendering mesh preparation and rigging).
 
-The mesh license is separate from the software license, which is pending selection by the project owner. See [licensing details](docs/LICENSING.md).
+The software is released under the [MIT License](LICENSE). The adapted body mesh and derived mesh data remain under CC BY 4.0. See [licensing details](docs/LICENSING.md).

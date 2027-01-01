@@ -68,10 +68,178 @@ function setPointerNDC(e) {
   touchNDC.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
 }
 
+function computeRodZRange(sizeScale) {
+  const sLinNow = Math.cbrt(sizeScale);
+  const zMax = 0.195 + Math.max(0, (sLinNow - 1.0) * 0.150);
+  const zMin = 0.088;
+  return [zMin, zMax];
+}
+
+function updateRodDirFromAngles() {
+  const rr = state.rod.rollDeg * Math.PI / 180;
+  const pp = state.rod.pitchDeg * Math.PI / 180;
+  const cp = Math.cos(pp);
+  state.rod.dir[0] = cp * Math.cos(rr);
+  state.rod.dir[1] = cp * Math.sin(rr);
+  state.rod.dir[2] = Math.sin(pp);
+}
+
+function syncRodDepthSliderFromPos() {
+  const [zMin, zMax] = computeRodZRange(state.sizeScale);
+  const pct = clamp(Math.round(((zMax - state.rod.pos[2]) / Math.max(1e-4, zMax - zMin)) * 100), 0, 100);
+  state.rod.depthPct = pct;
+  const rng = document.getElementById('rng-rod-depth');
+  const val = document.getElementById('val-rod-depth');
+  if (rng) rng.value = pct;
+  if (val) val.textContent = pct + '%';
+}
+
+function resetRodPose(keepPreset = true) {
+  const [zMin, zMax] = computeRodZRange(state.sizeScale);
+  const z = zMax - (state.rod.depthPct / 100) * (zMax - zMin);
+  state.rod.pos[0] = 0.0;
+  state.rod.pos[1] = -0.02;
+  state.rod.pos[2] = z;
+  state.rod.prevPos[0] = state.rod.pos[0];
+  state.rod.prevPos[1] = state.rod.pos[1];
+  state.rod.prevPos[2] = state.rod.pos[2];
+  if (!keepPreset) {
+    state.rod.preset = 'horiz'; state.rod.rollDeg = 0; state.rod.pitchDeg = 0;
+  }
+  updateRodDirFromAngles();
+  state.rod.prevDir[0] = state.rod.dir[0];
+  state.rod.prevDir[1] = state.rod.dir[1];
+  state.rod.prevDir[2] = state.rod.dir[2];
+  state.rod.prevRadius = state.rod.radius;
+  state.rod.prevPitchRad = state.rod.pitchDeg * Math.PI / 180;
+  _prevBodyRod.valid = false;
+}
+
+function setRodActive(on) {
+  state.rod.active = !!on;
+  state.rod.dragging = false;
+  if (state.rod.active) {
+    state.touch.active = false;
+    touchMarker.visible = false;
+    resetRodPose(true);
+  } else {
+    _prevBodyRod.valid = false;
+    rodMesh.visible = false;
+  }
+  const b1 = document.getElementById('btn-rod');
+  const b2 = document.getElementById('btn-rod-top');
+  if (b1) { setUIMessage(b1, state.rod.active ? 'rod.on' : 'rod.off'); b1.classList.toggle('active', state.rod.active); }
+  if (b2) b2.classList.toggle('active', state.rod.active);
+}
+
+function setRodPreset(preset) {
+  state.rod.preset = preset;
+  if (preset === 'horiz') { state.rod.rollDeg = 0; state.rod.pitchDeg = 0; }
+  else if (preset === 'vert') { state.rod.rollDeg = 90; state.rod.pitchDeg = 0; }
+  else if (preset === 'diag') { state.rod.rollDeg = 35; state.rod.pitchDeg = 0; }
+  else if (preset === 'poke') { state.rod.rollDeg = 0; state.rod.pitchDeg = 76; }
+  updateRodDirFromAngles();
+  const rRoll = document.getElementById('rng-rod-roll');
+  const rPitch = document.getElementById('rng-rod-pitch');
+  if (rRoll) rRoll.value = state.rod.rollDeg;
+  if (rPitch) rPitch.value = state.rod.pitchDeg;
+  document.getElementById('val-rod-roll').textContent = Math.round(state.rod.rollDeg) + '°';
+  document.getElementById('val-rod-pitch').textContent = Math.round(state.rod.pitchDeg) + '°';
+  document.querySelectorAll('[data-rod-preset]').forEach(x => x.classList.toggle('active', x.dataset.rodPreset === preset));
+}
+
+document.getElementById('btn-rod').onclick = () => setRodActive(!state.rod.active);
+document.getElementById('btn-rod-top').onclick = () => setRodActive(!state.rod.active);
+document.getElementById('btn-rod-reset').onclick = () => {
+  state.rod.depthPct = 35;
+  document.getElementById('rng-rod-depth').value = 35;
+  document.getElementById('val-rod-depth').textContent = '35%';
+  resetRodPose(true);
+};
+document.querySelectorAll('[data-rod-preset]').forEach(b => b.onclick = () => setRodPreset(b.dataset.rodPreset));
+document.getElementById('rng-rod-depth').oninput = e => {
+  state.rod.depthPct = parseFloat(e.target.value);
+  document.getElementById('val-rod-depth').textContent = Math.round(state.rod.depthPct) + '%';
+  const [zMin, zMax] = computeRodZRange(state.sizeScale);
+  state.rod.pos[2] = zMax - (state.rod.depthPct / 100) * (zMax - zMin);
+};
+document.getElementById('rng-rod-diam').oninput = e => {
+  const diamMm = parseFloat(e.target.value);
+  state.rod.radius = (diamMm * 0.5) / 1000.0;
+  document.getElementById('val-rod-diam').textContent = Math.round(diamMm) + ' mm';
+};
+document.getElementById('rng-rod-roll').oninput = e => {
+  state.rod.rollDeg = parseFloat(e.target.value);
+  document.getElementById('val-rod-roll').textContent = Math.round(state.rod.rollDeg) + '°';
+  document.querySelectorAll('[data-rod-preset]').forEach(x => x.classList.remove('active'));
+  updateRodDirFromAngles();
+};
+document.getElementById('rng-rod-pitch').oninput = e => {
+  state.rod.pitchDeg = parseFloat(e.target.value);
+  document.getElementById('val-rod-pitch').textContent = Math.round(state.rod.pitchDeg) + '°';
+  document.querySelectorAll('[data-rod-preset]').forEach(x => x.classList.remove('active'));
+  updateRodDirFromAngles();
+};
+document.getElementById('rng-rod-fric').oninput = e => {
+  const v = parseFloat(e.target.value);
+  state.rod.fric = v / 100;
+  document.getElementById('val-rod-fric').textContent = Math.round(v) + '%';
+};
+
 orbit.onTouchStart = e => {
   setPointerNDC(e);
   worldGroup.updateMatrixWorld(true);
+  fixtureGroup.updateMatrixWorld(true);
   touchRay.setFromCamera(touchNDC, camera);
+
+  // Interactive Rod Mode: drag the rod directly in 3D (or click a breast to move the rod there)
+  if (state.rod.active) {
+    camera.getWorldDirection(tmpCamDir);
+    const rodHits = touchRay.intersectObject(rodHitMesh, false);
+    if (rodHits.length) {
+      const hitPt = rodHits[0].point;
+      state.rod.dragPlane.setFromNormalAndCoplanarPoint(tmpCamDir, hitPt);
+      tmpVecA.copy(hitPt);
+      fixtureGroup.worldToLocal(tmpVecA);
+      state.rod.dragOffset.set(
+        state.rod.pos[0] - tmpVecA.x,
+        state.rod.pos[1] - tmpVecA.y,
+        state.rod.pos[2] - tmpVecA.z
+      );
+      state.rod.dragging = true;
+      return true;
+    }
+    const bodyHits = touchRay.intersectObject(bodyMesh, false);
+    if (bodyHits.length) {
+      const hitPt = bodyHits[0].point;
+      const pBody = worldGroup.worldToLocal(hitPt.clone());
+      let nearBreast = false;
+      for (const p of [patchL, patchR]) {
+        for (let i = 0; i < p.nIn; i++) {
+          const vi = p.inner3[i];
+          const dx = X[vi] - pBody.x, dy = X[vi + 1] - pBody.y, dz = X[vi + 2] - pBody.z;
+          if (dx * dx + dy * dy + dz * dz < 0.08 * 0.08) { nearBreast = true; break; }
+        }
+        if (nearBreast) break;
+      }
+      if (nearBreast) {
+        tmpVecA.copy(hitPt);
+        fixtureGroup.worldToLocal(tmpVecA);
+        state.rod.pos[0] = clamp(tmpVecA.x, -0.26, 0.26);
+        state.rod.pos[1] = clamp(tmpVecA.y, -0.26, 0.22);
+        // Never snap rod behind skin surface on click; place cleanly outside skin so dragging presses inward smoothly
+        const safeFrontZ = clamp(tmpVecA.z + state.rod.radius + 0.012, 0.095, 0.34);
+        if (state.rod.pos[2] < safeFrontZ) state.rod.pos[2] = safeFrontZ;
+        syncRodDepthSliderFromPos();
+        state.rod.dragPlane.setFromNormalAndCoplanarPoint(tmpCamDir, hitPt);
+        state.rod.dragOffset.set(0, 0, state.rod.pos[2] - tmpVecA.z);
+        state.rod.dragging = true;
+        return true;
+      }
+    }
+    return false;
+  }
+
   const hits = touchRay.intersectObject(bodyMesh, false);
   if (!hits.length) return false;
   const hit = hits[0];
@@ -137,6 +305,20 @@ orbit.onTouchStart = e => {
 };
 
 orbit.onTouchMove = e => {
+  if (state.rod.active && state.rod.dragging) {
+    setPointerNDC(e);
+    touchRay.setFromCamera(touchNDC, camera);
+    if (touchRay.ray.intersectPlane(state.rod.dragPlane, tmpVecA)) {
+      fixtureGroup.updateMatrixWorld(true);
+      tmpVecB.copy(tmpVecA);
+      fixtureGroup.worldToLocal(tmpVecB);
+      state.rod.pos[0] = clamp(tmpVecB.x + state.rod.dragOffset.x, -0.26, 0.26);
+      state.rod.pos[1] = clamp(tmpVecB.y + state.rod.dragOffset.y, -0.26, 0.22);
+      state.rod.pos[2] = clamp(tmpVecB.z + state.rod.dragOffset.z,  0.075, 0.34);
+      syncRodDepthSliderFromPos();
+    }
+    return;
+  }
   if (!state.touch.active) return;
   setPointerNDC(e);
   touchRay.setFromCamera(touchNDC, camera);
@@ -161,6 +343,7 @@ orbit.onTouchMove = e => {
 };
 
 orbit.onTouchEnd = () => {
+  state.rod.dragging = false;
   state.touch.active = false;
   touchMarker.visible = false;
 };
@@ -192,6 +375,14 @@ document.getElementById('rng-size').oninput = e => {
   orbit.sizeScale = state.sizeScale;
   document.getElementById('val-size').textContent = state.sizeScale.toFixed(2) + 'x';
 };
+function setFirmnessPct(pct) {
+  state.firmness = clamp(pct / 100, 0.2, 2.2);
+  document.getElementById('rng-firmness').value = pct;
+  document.getElementById('val-firmness').textContent = Math.round(pct) + '%';
+  document.querySelectorAll('[data-firm]').forEach(x => x.classList.toggle('active', parseInt(x.dataset.firm, 10) === Math.round(pct)));
+}
+document.getElementById('rng-firmness').oninput = e => setFirmnessPct(parseFloat(e.target.value));
+document.querySelectorAll('[data-firm]').forEach(b => b.onclick = () => setFirmnessPct(parseInt(b.dataset.firm, 10)));
 document.getElementById('rng-glass').oninput = e => {
   state.glassPct = parseFloat(e.target.value);
   document.getElementById('val-glass').textContent = state.glassPct + '%';

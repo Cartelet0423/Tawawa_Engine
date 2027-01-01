@@ -53,7 +53,12 @@ syncViewportSize(true);
 const glassContactUniforms = {
   uGlassActive: { value: 0.0 },
   uGlassPos:    { value: new THREE.Vector3(0, 0.01, 0.2) },
-  uGlassNormal: { value: new THREE.Vector3(0, 0, 1) }
+  uGlassNormal: { value: new THREE.Vector3(0, 0, 1) },
+  uSideActive:  { value: 0.0 },
+  uSideLPos:    { value: new THREE.Vector3(-0.145, 0.01, 0.18) },
+  uSideLNormal: { value: new THREE.Vector3(-1, 0, 0) },
+  uSideRPos:    { value: new THREE.Vector3( 0.145, 0.01, 0.18) },
+  uSideRNormal: { value: new THREE.Vector3( 1, 0, 0) }
 };
 
 function attachGlassContactShader(mat, isSkin) {
@@ -61,17 +66,28 @@ function attachGlassContactShader(mat, isSkin) {
     shader.uniforms.uGlassActive = glassContactUniforms.uGlassActive;
     shader.uniforms.uGlassPos    = glassContactUniforms.uGlassPos;
     shader.uniforms.uGlassNormal = glassContactUniforms.uGlassNormal;
+    shader.uniforms.uSideActive  = glassContactUniforms.uSideActive;
+    shader.uniforms.uSideLPos    = glassContactUniforms.uSideLPos;
+    shader.uniforms.uSideLNormal = glassContactUniforms.uSideLNormal;
+    shader.uniforms.uSideRPos    = glassContactUniforms.uSideRPos;
+    shader.uniforms.uSideRNormal = glassContactUniforms.uSideRNormal;
     shader.uniforms.uGlassIsSkin = { value: isSkin ? 1.0 : 0.0 };
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 uniform vec3 uGlassNormal;
+uniform vec3 uSideLNormal;
+uniform vec3 uSideRNormal;
 varying vec3 vGlassLocalPos;
 varying vec3 vGlassLocalNorm;
-varying vec3 vGlassViewNorm;`)
+varying vec3 vGlassViewNorm;
+varying vec3 vSideLViewNorm;
+varying vec3 vSideRViewNorm;`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
 vGlassLocalNorm = objectNormal;
-vGlassViewNorm = normalize(normalMatrix * uGlassNormal);`)
+vGlassViewNorm = normalize(normalMatrix * uGlassNormal);
+vSideLViewNorm = normalize(normalMatrix * uSideLNormal);
+vSideRViewNorm = normalize(normalMatrix * uSideRNormal);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vGlassLocalPos = transformed;`);
 
@@ -80,10 +96,17 @@ vGlassLocalPos = transformed;`);
 uniform float uGlassActive;
 uniform vec3 uGlassPos;
 uniform vec3 uGlassNormal;
+uniform float uSideActive;
+uniform vec3 uSideLPos;
+uniform vec3 uSideLNormal;
+uniform vec3 uSideRPos;
+uniform vec3 uSideRNormal;
 uniform float uGlassIsSkin;
 varying vec3 vGlassLocalPos;
 varying vec3 vGlassLocalNorm;
-varying vec3 vGlassViewNorm;`)
+varying vec3 vGlassViewNorm;
+varying vec3 vSideLViewNorm;
+varying vec3 vSideRViewNorm;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 if (uGlassActive > 0.5) {
   float dG = dot(vGlassLocalPos - uGlassPos, uGlassNormal);
@@ -104,6 +127,17 @@ if (uGlassActive > 0.5) {
   float meniscus = flatMask * (1.0 - flatMask) * 4.0;
 
   diffuseColor.rgb *= (1.0 - tightAO * 0.14 - meniscus * 0.09);
+}
+if (uSideActive > 0.5 && vGlassLocalPos.z > 0.078) {
+  float dSL = dot(vGlassLocalPos - uSideLPos, uSideLNormal);
+  float dSR = dot(vGlassLocalPos - uSideRPos, uSideRNormal);
+  float dS = max(dSL, dSR);
+  float antFade = smoothstep(0.078, 0.096, vGlassLocalPos.z);
+  float sFlat = smoothstep(-0.0016, -0.0003, dS) * antFade;
+  vec3 sTint = mix(vec3(0.86, 0.87, 0.88), vec3(0.96, 0.92, 0.91), uGlassIsSkin);
+  diffuseColor.rgb *= mix(vec3(1.0), sTint, sFlat);
+  float sMen = sFlat * (1.0 - sFlat) * 4.0;
+  diffuseColor.rgb *= (1.0 - sMen * 0.08);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 if (uGlassActive > 0.5) {
@@ -112,6 +146,11 @@ if (uGlassActive > 0.5) {
   // Skin becomes glossy on optical glass contact; fabric stays matte so it doesn't turn bright silver
   float targetRough = mix(0.46, 0.16, uGlassIsSkin);
   roughnessFactor = mix(roughnessFactor, targetRough, flatMask_r);
+}
+if (uSideActive > 0.5 && vGlassLocalPos.z > 0.078) {
+  float dS_r = max(dot(vGlassLocalPos - uSideLPos, uSideLNormal), dot(vGlassLocalPos - uSideRPos, uSideRNormal));
+  float sFlat_r = smoothstep(-0.0016, -0.0003, dS_r) * smoothstep(0.078, 0.096, vGlassLocalPos.z);
+  roughnessFactor = mix(roughnessFactor, mix(0.46, 0.18, uGlassIsSkin), sFlat_r);
 }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (uGlassActive > 0.5) {
@@ -123,6 +162,27 @@ if (uGlassActive > 0.5) {
     gViewN *= (float(gl_FrontFacing) * 2.0 - 1.0);
   #endif
   normal = normalize(mix(normal, gViewN, flatMask_n));
+}
+if (uSideActive > 0.5 && vGlassLocalPos.z > 0.078) {
+  float dSL_n = dot(vGlassLocalPos - uSideLPos, uSideLNormal);
+  float dSR_n = dot(vGlassLocalPos - uSideRPos, uSideRNormal);
+  float antF_n = smoothstep(0.078, 0.096, vGlassLocalPos.z) * mix(0.5, 0.9, uGlassIsSkin);
+  float mL_n = smoothstep(-0.0016, -0.0003, dSL_n) * antF_n;
+  float mR_n = smoothstep(-0.0016, -0.0003, dSR_n) * antF_n;
+  if (mL_n > 0.001) {
+    vec3 sVN = normalize(vSideLViewNorm);
+    #ifdef DOUBLE_SIDED
+      sVN *= (float(gl_FrontFacing) * 2.0 - 1.0);
+    #endif
+    normal = normalize(mix(normal, sVN, mL_n));
+  }
+  if (mR_n > 0.001) {
+    vec3 sVN = normalize(vSideRViewNorm);
+    #ifdef DOUBLE_SIDED
+      sVN *= (float(gl_FrontFacing) * 2.0 - 1.0);
+    #endif
+    normal = normalize(mix(normal, sVN, mR_n));
+  }
 }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 if (uGlassIsSkin > 0.5) {
@@ -132,7 +192,7 @@ if (uGlassIsSkin > 0.5) {
   reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.04, 0.015, 0.010);
 }`);
   };
-  mat.customProgramCacheKey = () => isSkin ? 'glass_contact_skin_v3' : 'glass_contact_checker_v3';
+  mat.customProgramCacheKey = () => isSkin ? 'glass_contact_skin_v4' : 'glass_contact_checker_v4';
 }
 
 const matSkin = new THREE.MeshStandardMaterial({ color: 0xe6a68a, roughness: 0.62, metalness: 0.0, side: THREE.DoubleSide });

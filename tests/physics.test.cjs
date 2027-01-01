@@ -15,6 +15,7 @@ const core = [read('assets/model-data.js'),read('src/shared/math.js'),read('src/
   ...joints,rig.match(/function smoothstep\([^]*?\n\}/)[0],capsule[0],read('src/physics/patch.js'),read('src/physics/solver.js'),read('src/physics/contact.js'),read('src/input/animation.js')].join('\n');
 const cases = [
   { name:'standing', g:[0,-9.81,0], stretch:0, cut:0, size:1 },
+  { name:'large-supine', g:[0,0,-9.81], stretch:0, cut:0, size:3.2 },
   { name:'prone', g:[0,0,9.81], stretch:0, cut:0, size:1 },
   { name:'cut', g:[0,-9.81,0], stretch:0, cut:1, size:1 },
   { name:'larger', g:[0,-9.81,0], stretch:0.2, cut:0, size:1.25 },
@@ -47,4 +48,4 @@ for (const c of cases) {
   assert.ok(result.maxDisplacement>0 && result.maxDisplacement<0.5, `${c.name}: unexpected displacement`);
   console.log(c.name,JSON.stringify(result));
 }
-console.log('PASS: seven headless solver smoke cases (bra disabled; rest-pose arm capsules).');
+console.log('PASS: eight headless solver smoke cases (bra disabled; rest-pose arm capsules).');

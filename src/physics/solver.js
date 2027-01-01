@@ -904,30 +904,30 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
 
   const sLin = Math.cbrt(sizeScale);
   const isSmall = sizeScale < 1.0;
-  // Fixed-base dome surface grows faster than sLin (~sizeScale^0.44) when volume scales up; compensate skin rest area so large breasts drape under gravity rather than ballooning rigidly
-  const sEdge = isSmall ? sLin : Math.pow(sizeScale, 0.44);
-  const sGland = isSmall ? sLin : Math.pow(sizeScale, 0.33);
+  // Keep skin rest envelope taut to enclosed volume (sEdge = sLin) so supine large breasts stay plump instead of buckling into loose-bag creases
+  const sEdge = sLin;
+  const sGland = isSmall ? sLin : Math.pow(sizeScale, 0.25);
   p._sLin = sLin;
   p._sGland = sGland;
-  p._sGland3 = Math.max(0.22, sizeScale);
+  p._sGland3 = Math.max(0.10, sizeScale);
   p._sNipDuct = isSmall ? Math.pow(sizeScale, 0.24) : sLin;
   // Hydrostatic force (rho * g*h * dA) already scales naturally as L * L^2 = sizeScale; do not double-scale for large sizes
   p._hydroScale = isSmall ? Math.pow(sizeScale, 1.4) : 1.0;
   p._gravScale = isSmall ? (0.42 + 0.58 * sizeScale) : 1.0;
   p._cCollarMul = 1.0 - 0.45 * cooperCut;
-  p._volTarget = Math.max(p.vol0 * 0.20, p.vol0 + (sizeScale - 1.0) * BREAST_BASE_VOL);
+  p._volTarget = Math.max(p.vol0 * 0.10, p.vol0 + (sizeScale - 1.0) * BREAST_BASE_VOL);
   if (firstInit) p._volTargetEff = p._volTarget;
   const fHi = firmness > 1.0 ? (firmness - 1.0) : 0.0;
   p._stFactor = (1.0 - 0.55 * cooperStretch) * (1.0 + 0.35 * fHi);
-  // Skin thickness does not grow with breast volume -> bending & surface tension must NOT stiffen proportionally to volume (preserves physical Bond number Bo = rho*g*R^2/gamma!)
-  p._sLin15 = isSmall ? (sLin * Math.sqrt(sLin)) : (1.0 + 0.12 * (sLin - 1.0));
-  const surfAreaScale = isSmall ? (sLin * sLin) : Math.pow(sLin, 0.55);
-  const meanArea = p.meanArea0 * surfAreaScale;
-  const fSurf = 0.35 + 0.65 * Math.min(firmness, 1.65);
-  p._gammaPos = 24.0 * meanArea * 120.0 * fSurf;
-  p._gammaConc = 340.0 * meanArea * 120.0 * fSurf;
-  p._toeStrain = 0.34 + 0.05 * Math.max(0, sLin - 1.0) + 0.16 * Math.max(cooperStretch, 0.75 * cooperCut);
-  p._maxPocket = (0.060 + 0.140 * Math.max(cooperCut, 0.6 * cooperStretch)) * sEdge;
+  // Restore area-proportional anti-concavity turgor & smooth bending resistance so large breasts keep plump dome turgor ("ハリ") in supine while still draping naturally under gravity
+  p._sLin15 = isSmall ? (sLin * Math.sqrt(sLin)) : Math.pow(sLin, 1.35);
+  const areaPos = p.meanArea0 * (isSmall ? (sLin * sLin) : Math.pow(sLin, 1.65));
+  const areaConc = p.meanArea0 * (sLin * sLin);
+  const fSurf = 0.40 + 0.60 * Math.min(firmness, 1.65);
+  p._gammaPos = 24.0 * areaPos * 120.0 * fSurf;
+  p._gammaConc = 340.0 * areaConc * 120.0 * fSurf;
+  p._toeStrain = 0.34 + 0.04 * Math.max(0, sLin - 1.0) + 0.15 * Math.max(cooperStretch, 0.75 * cooperCut);
+  p._maxPocket = (0.060 + 0.120 * Math.max(cooperCut, 0.6 * cooperStretch)) * sLin;
 
   const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn, wIn15 = p.wIn15, massSkin = p.massSkin, cutOrder = p.cutOrder;
   const L0_c1 = p.L0_c1, L0_c2 = p.L0_c2, H0_in = p.H0_in;
@@ -956,10 +956,10 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
     // Keep internal lobes contained inside the skin pouch even when Cooper's ligaments are cut (pure internal skin<->lobe tether transfers full lobe weight to skin)
     cLmax[i] = l10 * (1.50 + 0.55 * (1.0 - alive) + 0.35 * cooperStretch);
     cGelF[i] = (0.22 + 0.78 * alive * stGel) * firmness;
-    cCurvMem[i] = 0.55 * (0.20 + 0.80 * alive * stGel);
-    cH0eff[i] = isSmall ? (H0_in[i] * sLin) : (H0_in[i] / Math.pow(sLin, 0.65));
+    cCurvMem[i] = 0.55 * (0.28 + 0.72 * alive * stGel);
+    cH0eff[i] = isSmall ? (H0_in[i] * sLin) : (H0_in[i] / Math.pow(sLin, 0.22));
     // True adipose mass conservation: total patch mass scales strictly linearly with volume (sizeScale)
-    const mScale = Math.max(0.22, isSmall ? (1.0 + (sizeScale - 1.0) * wi) : (1.0 + (sizeScale - 1.0) * wi * invAvgW));
+    const mScale = Math.max(0.10, isSmall ? (1.0 + (sizeScale - 1.0) * wi) : (1.0 + (sizeScale - 1.0) * wi * invAvgW));
     const mi = massSkin[i] * mScale;
     cInvMGrav[i] = 1.0 / (mi * 1.35);
     cMEff[i] = mi;
@@ -1027,82 +1027,22 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   }
 }
 
-// --- Stage A: Exact 1G Gravity/Inertia + Zero-Net-Force Pure Hydrostatic Deformation ---
+// --- Stage A: Exact Closed-Volume Body Gravity (XPBD Volume Projection supplies exact artifact-free internal pressure) ---
 function patchStepGravity(p, gVec, h) {
-  const nFP = p.nFP, fA3 = p.fA3, fB3 = p.fB3, fC3 = p.fC3;
-  const fLa3 = p.fLa3, fLb3 = p.fLb3, fLc3 = p.fLc3;
-  const ox = p.G_base[0], oy = p.G_base[1], oz = p.G_base[2];
-  const gxV = gVec[0], gyV = gVec[1], gzV = gVec[2];
-  // Pure internal adipose hydrostatic redistribution (zero-net-force projected using open-surface area reference pressure)
-  const rhoHydro = 380.0;
-  const hydroCoeff = (rhoHydro * p._hydroScale) / 6.0;
-  const fHyd = p.bufGrav; fHyd.fill(0);
-  const areaN = p.bufAreaN; areaN.fill(0);
-
-  for (let k = 0; k < nFP; k++) {
-    const ia = fA3[k], ib = fB3[k], ic = fC3[k];
-    const ax = X[ia] - ox, ay = X[ia + 1] - oy, az = X[ia + 2] - oz;
-    const bx = X[ib] - ox, by = X[ib + 1] - oy, bz = X[ib + 2] - oz;
-    const cx = X[ic] - ox, cy = X[ic + 1] - oy, cz = X[ic + 2] - oz;
-    const bcx = by * cz - bz * cy, bcy = bz * cx - bx * cz, bcz = bx * cy - by * cx;
-    const cax = cy * az - cz * ay, cay = cz * ax - cx * az, caz = cx * ay - cy * ax;
-    const abx = ay * bz - az * by, aby = az * bx - ax * bz, abz = ax * by - ay * bx;
-    const gdot = 0.25 * ((ax + bx + cx) * gxV + (ay + by + cy) * gyV + (az + bz + cz) * gzV);
-
-    const fpRaw = hydroCoeff * gdot;
-    const oa = fLa3[k], ob = fLb3[k], oc = fLc3[k];
-    if (oa >= 0) {
-      fHyd[oa] += fpRaw * bcx; fHyd[oa + 1] += fpRaw * bcy; fHyd[oa + 2] += fpRaw * bcz;
-      areaN[oa] += bcx; areaN[oa + 1] += bcy; areaN[oa + 2] += bcz;
-    }
-    if (ob >= 0) {
-      fHyd[ob] += fpRaw * cax; fHyd[ob + 1] += fpRaw * cay; fHyd[ob + 2] += fpRaw * caz;
-      areaN[ob] += cax; areaN[ob + 1] += cay; areaN[ob + 2] += caz;
-    }
-    if (oc >= 0) {
-      fHyd[oc] += fpRaw * abx; fHyd[oc + 1] += fpRaw * aby; fHyd[oc + 2] += fpRaw * abz;
-      areaN[oc] += abx; areaN[oc + 1] += aby; areaN[oc + 2] += abz;
-    }
-  }
-
-  // Choose reference hydrostatic pressure p0 so net force along the open-patch area normal is identically zero
-  // (eliminates spurious outward +Z blast when large breasts hang below G_base)
-  const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn, mEff = p._cMEffConst, cInvMEff = p._cInvMEff;
-  let rawFx = 0, rawFy = 0, rawFz = 0, totAx = 0, totAy = 0, totAz = 0, sumMW = 0;
-  for (let i = 0; i < nIn; i++) {
-    const o = i * 3, wi = wIn[i];
-    rawFx += fHyd[o] * wi; rawFy += fHyd[o + 1] * wi; rawFz += fHyd[o + 2] * wi;
-    totAx += areaN[o] * wi; totAy += areaN[o + 1] * wi; totAz += areaN[o + 2] * wi;
-    sumMW += mEff[i] * wi;
-  }
-  const aTot2 = totAx * totAx + totAy * totAy + totAz * totAz;
-  const p0 = aTot2 > 1e-12 ? (rawFx * totAx + rawFy * totAy + rawFz * totAz) / aTot2 : 0.0;
-
-  let sumFx = 0, sumFy = 0, sumFz = 0;
-  for (let i = 0; i < nIn; i++) {
-    const o = i * 3, wi = wIn[i];
-    const fx = (fHyd[o]     - p0 * areaN[o])     * wi;
-    const fy = (fHyd[o + 1] - p0 * areaN[o + 1]) * wi;
-    const fz = (fHyd[o + 2] - p0 * areaN[o + 2]) * wi;
-    fHyd[o] = fx; fHyd[o + 1] = fy; fHyd[o + 2] = fz;
-    sumFx += fx; sumFy += fy; sumFz += fz;
-  }
-  const invSumMW = 1.0 / Math.max(1e-8, sumMW);
-  const corrAx = sumFx * invSumMW, corrAy = sumFy * invSumMW, corrAz = sumFz * invSumMW;
+  const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn;
   const hG = h * p._gravScale;
-  const hgX = hG * gxV, hgY = hG * gyV, hgZ = hG * gzV;
-  const hCorrX = h * corrAx, hCorrY = h * corrAy, hCorrZ = h * corrAz;
-
+  const hgSkinX = hG * 0.78 * gVec[0], hgSkinY = hG * 0.78 * gVec[1], hgSkinZ = hG * 0.78 * gVec[2];
   for (let i = 0; i < nIn; i++) {
-    const vi = inner3[i], o = i * 3, wi = wIn[i], hInvM = h * cInvMEff[i];
-    V[vi]     += wi * (hgX - hCorrX) + fHyd[o]     * hInvM;
-    V[vi + 1] += wi * (hgY - hCorrY) + fHyd[o + 1] * hInvM;
-    V[vi + 2] += wi * (hgZ - hCorrZ) + fHyd[o + 2] * hInvM;
+    const vi = inner3[i], wi = wIn[i];
+    V[vi]     += wi * hgSkinX;
+    V[vi + 1] += wi * hgSkinY;
+    V[vi + 2] += wi * hgSkinZ;
   }
   const lvel = p.lvel;
+  const hgLX = hG * gVec[0], hgLY = hG * gVec[1], hgLZ = hG * gVec[2];
   for (let li = 0; li < 6; li++) {
     const o = li * 3;
-    lvel[o] += hgX; lvel[o + 1] += hgY; lvel[o + 2] += hgZ;
+    lvel[o] += hgLX; lvel[o + 1] += hgLY; lvel[o + 2] += hgLZ;
   }
 }
 
@@ -1172,7 +1112,7 @@ function patchStepGlandCooperEdges(p, firmness, invH) {
     const nx = dx * invL1, ny = dy * invL1, nz = dz * invL1;
     const L1_0 = cL1_0[i], L1Rest = cL1Rest[i];
     const vrel1 = (V[vi] - lvel[n13]) * nx + (V[vi + 1] - lvel[n13 + 1]) * ny + (V[vi + 2] - lvel[n13 + 2]) * nz;
-    const cCoop = Math.min((0.055 + 0.055 * alive) * wi, 0.35 * mEff[i] * invH);
+    const cCoop = Math.min((0.030 + 0.030 * alive) * wi, 0.35 * mEff[i] * invH);
     let fNet = cCoop * vrel1;
     let kAdd = 0;
     if (L1 > L1Rest && alive > 1e-4) {
@@ -1242,7 +1182,7 @@ function patchStepGlandCooperEdges(p, firmness, invH) {
   const nE = p.nE, eU3 = p.eU3, eV3 = p.eV3, eLu = p.eLu, eLv = p.eLv, eLu3 = p.eLu3, eLv3 = p.eLv3;
   const cLrEdge = p._cLrEdge, cInvLrEdge = p._cInvLrEdge, toeStrain = p._toeStrain;
   const fElast = 0.50 + 0.50 * firmness;
-  const kToe = 0.38 * fElast, kJ = 120.0, kComp = 0.42 * fElast;
+  const kToe = 0.38 * fElast, kJ = 120.0, kComp = 0.18 * fElast;
   for (let ei = 0; ei < nE; ei++) {
     const u = eU3[ei], v = eV3[ei];
     const dx = X[u] - X[v], dy = X[u + 1] - X[v + 1], dz = X[u + 2] - X[v + 2];
@@ -1382,7 +1322,7 @@ function patchStepSurfaceBendCurv(p, firmness) {
     const hFlat = isImfV ? 0 : Math.max(0, hN - 0.35 * (H0eff < 0 ? H0eff : 0));
     const hConc = isImfV ? 0 : Math.max(0, hN - (H0eff > 0 ? H0eff : 0));
     let fN = (gammaPos * (hN - cCurvMem[i] * H0eff) + 0.35 * gammaConc * hFlat + gammaConc * hConc) * wi;
-    const fNCap = 12.0 * (0.3 + wi);
+    const fNCap = 18.0 * Math.max(1.0, p._sLin * p._sLin) * (0.3 + wi);
     if (fN > fNCap) fN = fNCap; else if (fN < -fNCap) fN = -fNCap;
     const ts = 0.12 * gammaPos * wi;
     fI[o]     += fN * nx + ts * (gx - hN * nx);

@@ -127,7 +127,7 @@ function resolveOneSideContact(pA, pB, sB, selfBoundX, oppBoundX, clear, doVel, 
   const inner3A = pA.inner3, wInA = pA.wIn, invMA = pA._cInvMContact;
   const invMB = pB._cInvMContact;
   const hitVerts = sB.hitVerts;
-  const softClear = 0.008; // 8 mm subcutaneous fat cushion onset for smooth momentum transfer
+  const softClear = 0.0012; // 1.2 mm tight contact ramp so L<->R collision only activates at true surface touch
   const invSoftSpan = 1.0 / (softClear - clear);
   const padYZ = 0.018, padX = 0.030;
   const slabMinY = sB.cMinY - padYZ, slabMaxY = sB.cMaxY + padYZ;
@@ -277,7 +277,7 @@ function resolveBreastContact(pL, pR, sizeScale, h, glassPlane = null, sideGlass
   // 1. Bilateral mammary lobe-to-lobe soft fat-envelope collision & momentum exchange
   const mLA = pL._cLobeMass, rLA = pL._cLobeRad;
   const mRA = pR._cLobeMass, rRA = pR._cLobeRad;
-  const fatPad = 0.010 * Math.cbrt(sizeScale); // Subcutaneous fat thickness around medial lobes
+  const fatPad = 0.0020 * Math.cbrt(sizeScale); // Tight 2 mm lobe cushion so L<->R never repels before skin touch
   for (let i = 0; i < 6; i++) {
     const o1 = i * 3;
     const w1 = 1.0 / mLA[i];
@@ -313,13 +313,13 @@ function resolveBreastContact(pL, pR, sizeScale, h, glassPlane = null, sideGlass
     }
   }
 
-  // 2. Fast X-axis AABB early-out for skin meshes (with soft cushion margin)
+  // 2. Fast X-axis AABB early-out for skin meshes (tight touch margin)
   let maxXL = -1e9, minXR = 1e9;
   const inL = pL.inner3, inR = pR.inner3;
   for (let i = 0; i < pL.nIn; i++) { const x = X[inL[i]]; if (x > maxXL) maxXL = x; }
   for (let i = 0; i < pR.nIn; i++) { const x = X[inR[i]]; if (x < minXR) minXR = x; }
-  const clear = 0.0004;
-  if (maxXL + 0.012 < minXR) return;
+  const clear = 0.0003;
+  if (maxXL + 0.003 < minXR) return;
 
   // 3. Symmetric 2-pass XPBD vertex-triangle bilateral contact + full-mass two-body momentum transfer
   let anyHit = false;

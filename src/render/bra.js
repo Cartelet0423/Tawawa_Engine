@@ -562,7 +562,8 @@ const BRA = (() => {
     const ring = new THREE.Mesh(new THREE.BoxGeometry(0.0085, 0.0065, 0.0018), matBraHardware);
     braGroup.add(ring);
 
-    return { a3, b3, c3, bu, bv, bw, geo: g, mesh: m, ring, arr: sPos, nrmArr: sNrm, cPos: new Float32Array(N_STR * 3), cNrm: new Float32Array(N_STR * 3) };
+    const cupApexIdx = (N_ROW - 1) * (N_ANG + 1) + (side > 0 ? iApexR : iApexL);
+    return { a3, b3, c3, bu, bv, bw, cupApexIdx, geo: g, mesh: m, ring, arr: sPos, nrmArr: sNrm, cPos: new Float32Array(N_STR * 3), sPos: new Float32Array(N_STR * 3), cNrm: new Float32Array(N_STR * 3) };
   });
 
   function evalBind(hPos, hNrm, bi, off, outP, outN) {
@@ -752,11 +753,13 @@ const BRA = (() => {
       claspGroup.position.set(_tmpP[0], _tmpP[1], _tmpP[2]);
     }
 
-    // 4) Update taut shoulder straps + metallic adjuster rings (analytic normals -> zero computeVertexNormals!)
+    // 4) Update taut shoulder straps + metallic adjuster rings (taut-cable front bridge + analytic normals)
     const halfW = 0.0036;
+    const braPosArr = boundMeshes[0].posArr;
+    const kPeak = N_STR_FRONT + Math.floor(N_STR_CREST * 0.65); // Top of shoulder crest
     for (let s = 0; s < 2; s++) {
       const st = straps[s];
-      const cPos = st.cPos, cNrm = st.cNrm, arr = st.arr, nArr = st.nrmArr;
+      const cPos = st.cPos, sPos = st.sPos, cNrm = st.cNrm, arr = st.arr, nArr = st.nrmArr;
       for (let k = 0; k < N_STR; k++) {
         const ia = st.a3[k], ib = st.b3[k], ic = st.c3[k];
         const u = st.bu[k], v = st.bv[k], w = st.bw[k];
@@ -766,11 +769,60 @@ const BRA = (() => {
         const invL = 1.0 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1e-12);
         nx *= invL; ny *= invL; nz *= invL;
         const k3 = k * 3;
-        cPos[k3]     = u * hPos[ia]     + v * hPos[ib]     + w * hPos[ic]     + nx * 0.0038;
-        cPos[k3 + 1] = u * hPos[ia + 1] + v * hPos[ib + 1] + w * hPos[ic + 1] + ny * 0.0038;
-        cPos[k3 + 2] = u * hPos[ia + 2] + v * hPos[ib + 2] + w * hPos[ic + 2] + nz * 0.0038;
+        const surfOff = 0.0024;
+        const sx0 = u * hPos[ia]     + v * hPos[ib]     + w * hPos[ic]     + nx * surfOff;
+        const sy0 = u * hPos[ia + 1] + v * hPos[ib + 1] + w * hPos[ic + 1] + ny * surfOff;
+        const sz0 = u * hPos[ia + 2] + v * hPos[ib + 2] + w * hPos[ic + 2] + nz * surfOff;
+        sPos[k3] = sx0; sPos[k3 + 1] = sy0; sPos[k3 + 2] = sz0;
+        cPos[k3] = sx0; cPos[k3 + 1] = sy0; cPos[k3 + 2] = sz0;
         cNrm[k3] = nx; cNrm[k3 + 1] = ny; cNrm[k3 + 2] = nz;
       }
+      // Anchor front strap start (k = 0) seamlessly to the live smoothed bra cup apex
+      const ao = st.cupApexIdx * 3;
+      cPos[0] = braPosArr[ao]; cPos[1] = braPosArr[ao + 1]; cPos[2] = braPosArr[ao + 2];
+
+      // Solve taut tension ribbon from cup apex (k=0) to shoulder crest (k=kPeak) with one-sided skin contact:
+      // floats naturally across the concave infraclavicular/upper-chest hollow while wrapping over any bulge!
+      const p0x = cPos[0], p0y = cPos[1], p0z = cPos[2];
+      const p1o = kPeak * 3;
+      const p1x = cPos[p1o], p1y = cPos[p1o + 1], p1z = cPos[p1o + 2];
+      const invPeak = 1.0 / kPeak;
+      // Initialize interior nodes on the straight taut chord, clamped outside skin
+      for (let k = 1; k < kPeak; k++) {
+        const t = k * invPeak, k3 = k * 3;
+        let lx = p0x + (p1x - p0x) * t;
+        let ly = p0y + (p1y - p0y) * t;
+        let lz = p0z + (p1z - p0z) * t;
+        const nx = cNrm[k3], ny = cNrm[k3 + 1], nz = cNrm[k3 + 2];
+        const d = (lx - sPos[k3]) * nx + (ly - sPos[k3 + 1]) * ny + (lz - sPos[k3 + 2]) * nz;
+        if (d < 0) { lx -= d * nx; ly -= d * ny; lz -= d * nz; }
+        cPos[k3] = lx; cPos[k3 + 1] = ly; cPos[k3 + 2] = lz;
+      }
+      // 18 Gauss-Seidel taut-cable passes yield the exact convex tension envelope over chest & clavicle
+      for (let it = 0; it < 18; it++) {
+        for (let k = 1; k < kPeak; k++) {
+          const k3 = k * 3, p3 = k3 - 3, n3 = k3 + 3;
+          let lx = 0.5 * (cPos[p3] + cPos[n3]);
+          let ly = 0.5 * (cPos[p3 + 1] + cPos[n3 + 1]);
+          let lz = 0.5 * (cPos[p3 + 2] + cPos[n3 + 2]);
+          const nx = cNrm[k3], ny = cNrm[k3 + 1], nz = cNrm[k3 + 2];
+          const d = (lx - sPos[k3]) * nx + (ly - sPos[k3 + 1]) * ny + (lz - sPos[k3 + 2]) * nz;
+          if (d < 0) { lx -= d * nx; ly -= d * ny; lz -= d * nz; }
+          cPos[k3] = lx; cPos[k3 + 1] = ly; cPos[k3 + 2] = lz;
+        }
+      }
+      // Smooth ribbon outward normals across the floating front span so the strap never twists
+      for (let it = 0; it < 4; it++) {
+        for (let k = 1; k < kPeak; k++) {
+          const k3 = k * 3, p3 = k3 - 3, n3 = k3 + 3;
+          let nx = cNrm[p3] + 2.0 * cNrm[k3] + cNrm[n3];
+          let ny = cNrm[p3 + 1] + 2.0 * cNrm[k3 + 1] + cNrm[n3 + 1];
+          let nz = cNrm[p3 + 2] + 2.0 * cNrm[k3 + 2] + cNrm[n3 + 2];
+          const invN = 1.0 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1e-12);
+          cNrm[k3] = nx * invN; cNrm[k3 + 1] = ny * invN; cNrm[k3 + 2] = nz * invN;
+        }
+      }
+
       for (let k = 0; k < N_STR; k++) {
         const k3 = k * 3;
         const px = cPos[k3], py = cPos[k3 + 1], pz = cPos[k3 + 2];

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2027-01-01 — v14.36 shoulder strap update
+
+- Import the supplied shoulder-strap rendering correction: anchor the front strap to the live cup apex, reduce skin offset from 3.8 mm to 2.4 mm, and relax the front span against sampled skin tangent planes. Smooth the front-span normals.
+- Preserve all simulation equations, contact geometry, shoulder rig, UI and sensor filtering from revision (5).
+
+## 2027-01-01 — v14.36 revision (5)
+
+- Import the supplied `openoppai_v14_36_optimized (5).html` without changing its simulation equations.
+- Restore tighter skin rest-length scaling, size-dependent surface curvature/bending response and small-volume limits; revise gland scaling, ligament damping and compressive skin stiffness.
+- Replace the previous hydrostatic redistribution with weighted nodal gravity and the existing global volume projection.
+- Narrow bilateral skin-contact onset from 8 mm to 1.2 mm and gland padding from 10 mm to 2 mm (before size scaling); tighten the broad-phase margin and contact clearance.
+- Retain the existing release UI, sensor filtering, mesh attribution and build structure. No changes to arm rig, rod handling or rendering.
+
+
 ## 2027-01-01 — v14.36 source refresh
 
 - Import the supplied `openoppai_v14_36_optimized (4).html` implementation, including local self-collision correction, anti-fold and sliver-triangle handling, rod interaction, world-fixed contact fixtures, tissue firmness and updated rendering.

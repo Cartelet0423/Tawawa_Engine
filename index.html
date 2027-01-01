@@ -3701,22 +3701,63 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   }
 }
 
-// --- Stage A: Exact Closed-Volume Body Gravity (XPBD Volume Projection supplies exact artifact-free internal pressure) ---
+// --- Stage A: Exact 1G Volume-Weighted Gravity + Volume-Averaged Hydrostatic Teardrop Pressure ---
 function patchStepGravity(p, gVec, h) {
-  const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn;
-  const hG = h * p._gravScale;
-  const hgSkinX = hG * 0.78 * gVec[0], hgSkinY = hG * 0.78 * gVec[1], hgSkinZ = hG * 0.78 * gVec[2];
+  const nFP = p.nFP, fA3 = p.fA3, fB3 = p.fB3, fC3 = p.fC3;
+  const fLa3 = p.fLa3, fLb3 = p.fLb3, fLc3 = p.fLc3;
+  const ox = p.G_base[0], oy = p.G_base[1], oz = p.G_base[2];
+  const gxV = gVec[0], gyV = gVec[1], gzV = gVec[2];
+  const rhoFat = 740.0;
+  const hydroCoeff = (rhoFat * p._hydroScale) / 6.0;
+  const gravCoeff = 0.25 * (rhoFat * p._gravScale);
+  const fGrav = p.bufGrav; fGrav.fill(0);
+  const areaN = p.bufAreaN; areaN.fill(0);
+  let vCurrLocal = 0, gDotSum = 0;
+
+  for (let k = 0; k < nFP; k++) {
+    const ia = fA3[k], ib = fB3[k], ic = fC3[k];
+    const ax = X[ia] - ox, ay = X[ia + 1] - oy, az = X[ia + 2] - oz;
+    const bx = X[ib] - ox, by = X[ib + 1] - oy, bz = X[ib + 2] - oz;
+    const cx = X[ic] - ox, cy = X[ic + 1] - oy, cz = X[ic + 2] - oz;
+    const bcx = by * cz - bz * cy, bcy = bz * cx - bx * cz, bcz = bx * cy - by * cx;
+    const cax = cy * az - cz * ay, cay = cz * ax - cx * az, caz = cx * ay - cy * ax;
+    const abx = ay * bz - az * by, aby = az * bx - ax * bz, abz = ax * by - ay * bx;
+    const Vt = (ax * bcx + ay * bcy + az * bcz) * (1.0 / 6.0);
+    const gdot = 0.25 * ((ax + bx + cx) * gxV + (ay + by + cy) * gyV + (az + bz + cz) * gzV);
+    vCurrLocal += Vt;
+    gDotSum += Vt * gdot;
+
+    const fpRaw = hydroCoeff * gdot;
+    const rG = gravCoeff * Vt;
+    const fg2x = rG * gxV, fg2y = rG * gyV, fg2z = rG * gzV;
+    const oa = fLa3[k], ob = fLb3[k], oc = fLc3[k];
+    if (oa >= 0) {
+      fGrav[oa] += fpRaw * bcx + fg2x; fGrav[oa + 1] += fpRaw * bcy + fg2y; fGrav[oa + 2] += fpRaw * bcz + fg2z;
+      areaN[oa] += bcx; areaN[oa + 1] += bcy; areaN[oa + 2] += bcz;
+    }
+    if (ob >= 0) {
+      fGrav[ob] += fpRaw * cax + fg2x; fGrav[ob + 1] += fpRaw * cay + fg2y; fGrav[ob + 2] += fpRaw * caz + fg2z;
+      areaN[ob] += cax; areaN[ob + 1] += cay; areaN[ob + 2] += caz;
+    }
+    if (oc >= 0) {
+      fGrav[oc] += fpRaw * abx + fg2x; fGrav[oc + 1] += fpRaw * aby + fg2y; fGrav[oc + 2] += fpRaw * abz + fg2z;
+      areaN[oc] += abx; areaN[oc + 1] += aby; areaN[oc + 2] += abz;
+    }
+  }
+  const gDotMeanCoeff = hydroCoeff * (gDotSum / Math.max(1e-8, vCurrLocal));
+  const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn, cInvMGrav = p._cInvMGrav;
   for (let i = 0; i < nIn; i++) {
-    const vi = inner3[i], wi = wIn[i];
-    V[vi]     += wi * hgSkinX;
-    V[vi + 1] += wi * hgSkinY;
-    V[vi + 2] += wi * hgSkinZ;
+    const vi = inner3[i], o = i * 3;
+    const sc = h * wIn[i] * cInvMGrav[i];
+    V[vi]     += (fGrav[o]     - gDotMeanCoeff * areaN[o])     * sc;
+    V[vi + 1] += (fGrav[o + 1] - gDotMeanCoeff * areaN[o + 1]) * sc;
+    V[vi + 2] += (fGrav[o + 2] - gDotMeanCoeff * areaN[o + 2]) * sc;
   }
   const lvel = p.lvel;
-  const hgLX = hG * gVec[0], hgLY = hG * gVec[1], hgLZ = hG * gVec[2];
+  const hgX = h * p._gravScale * gxV, hgY = h * p._gravScale * gyV, hgZ = h * p._gravScale * gzV;
   for (let li = 0; li < 6; li++) {
     const o = li * 3;
-    lvel[o] += hgLX; lvel[o + 1] += hgLY; lvel[o + 2] += hgLZ;
+    lvel[o] += hgX; lvel[o + 1] += hgY; lvel[o + 2] += hgZ;
   }
 }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01 — v14.36 revision (7)
+
+- Import the supplied gravity update: signed tetrahedral volume-weighted adipose gravity and volume-averaged hydrostatic pressure, with the mean pressure contribution subtracted from surface forces.
+- Retain direct gland gravity, the existing volume projection, shoulder-strap fix, contact solver, UI and sensor filtering.
+
 ## 2027-01-01 — v14.36 shoulder strap update
 
 - Import the supplied shoulder-strap rendering correction: anchor the front strap to the live cup apex, reduce skin offset from 3.8 mm to 2.4 mm, and relax the front span against sampled skin tangent planes. Smooth the front-span normals.

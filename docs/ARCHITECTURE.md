@@ -29,9 +29,9 @@ This extraction preserves the original classic JavaScript execution order. The b
 
 The build order is authoritative in `scripts/source-order.json`. Some functions refer to later global definitions (e.g., the solver calls `BRA` at runtime); loading files arbitrarily is not supported. The nominal substep is `1/720 s`; the current loop executes 12 substeps per rendered frame rather than a wall-clock fixed-step accumulator, so effective simulation speed can vary with the rendering rate. Physics uses meters and seconds in the existing implementation.
 
-## Revision (5) physics notes
+## Revision (7) physics notes
 
-Surface gravity is now applied directly as `0.78 * wIn * _gravScale * g` to skin-node velocities and `_gravScale * g` to gland-node velocities. The previous explicit hydrostatic redistribution is removed; global volume projection remains. These are implementation-specific approximations, not an exact continuum pressure solution. For volume multiplier `s`, skin rest lengths scale with `cbrt(s)`; above unit size the gland length scale is `s^0.25`. Bilateral soft-contact onset is 1.2 mm and hard clearance is 0.3 mm. These changes are imported verbatim from the supplied source.
+Surface gravity uses signed tetrahedral volumes from the breast base to the surface triangles. `patchStepGravity` accumulates volume-weighted body-force and hydrostatic terms using `rhoFat = 740.0`, subtracts the volume-averaged gravity-potential contribution along the volume gradient, and applies the weighted inverse mass to update surface-node velocities. Gland nodes retain direct `_gravScale * g` acceleration. The existing global volume projection is unchanged. This is a discrete approximation, not volumetric FEM. The revision (5) size and contact settings remain unchanged: for volume multiplier `s`, skin rest lengths scale with `cbrt(s)`; above unit size the gland length scale is `s^0.25`. Bilateral soft-contact onset is 1.2 mm and hard clearance is 0.3 mm.
 
 ## Model sizes
 
@@ -43,6 +43,6 @@ The tests execute the original solver with garment support disabled and rest-pos
 
 ## Build and maintenance
 
-`python3 scripts/build.py` produces `index.html` with byte-preserving concatenation. No minification, transpilation, CDN changes or runtime module fetches are introduced. The application remains a single HTML file plus the existing external Three.js dependency. Do not manually edit `index.html`; edit its inputs and rebuild. The physics, rig and rendering blocks are preserved from the supplied v14.36 revision (5); the release-only integration restores bilingual UI, attribution and the previous sensor filter. The solver is not a guaranteed continuous non-penetration method.
+`python3 scripts/build.py` produces `index.html` with byte-preserving concatenation. No minification, transpilation, CDN changes or runtime module fetches are introduced. The application remains a single HTML file plus the existing external Three.js dependency. Do not manually edit `index.html`; edit its inputs and rebuild. The physics, rig and rendering blocks retain the supplied v14.36 updates through revision (7); the release-only integration restores bilingual UI, attribution and the previous sensor filter. The solver is not a guaranteed continuous non-penetration method.
 
 UI strings are centralized in `src/app/i18n.js`. Static elements use `data-i18n`; dynamic messages use `setUIMessage(element, key, params)` to retain their current meaning when the locale changes. Language changes do not recreate the simulation or reset control values.

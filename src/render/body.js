@@ -2,6 +2,10 @@ const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 worldGroup.add(keyLight, keyLight.target, fillLight, fillLight.target, rimLight, rimLight.target);
 
+// World-fixed posture fixture group (front/side glass & interactive rod stay stationary during torso animations & shake-pad drag)
+const fixtureGroup = new THREE.Group();
+scene.add(fixtureGroup);
+
 const hiPos = b64ToF32(META.hiPos);
 const hiUv  = b64ToF32(META.hiUv);
 const hiIdx = b64ToU16(META.hiIdx);
@@ -26,3 +30,4 @@ capGeo.computeVertexNormals();
 const capMesh = new THREE.Mesh(capGeo, matCapSkin);
 worldGroup.add(capMesh);
 
+// =====================================================================

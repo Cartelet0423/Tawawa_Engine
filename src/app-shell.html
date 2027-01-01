@@ -1,6 +1,31 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+  <!-- Tawawa Engine software license (mesh data excluded):
+MIT License
+
+Copyright (c) 2026–2027 Tawawa Engine contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Adapted body mesh by HyeonE: CC BY 4.0. See docs/LICENSING.md.
+  -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Tawawa Engine</title>
@@ -26,6 +51,7 @@
       </div>
       <div class="top-actions">
         <button class="btn active" id="btn-bra-top" data-i18n="bra.short">ブラ</button>
+        <button class="btn" id="btn-rod-top" data-i18n="rod.short">棒</button>
         <button class="btn" id="btn-sensor-top" data-i18n="sensor.short">センサー</button>
         <button class="btn accent" id="btn-xray" data-i18n="view.xray">透視</button>
         <button class="btn" id="btn-panel" data-i18n="panel">操作</button>
@@ -104,8 +130,22 @@
         <div class="sec-title" data-i18n="size.title">サイズ</div>
         <div class="ctrl">
           <div class="ctrl-head"><span data-i18n="size.scale">脂肪ボリューム倍率</span><span id="val-size">1.00x</span></div>
-          <input id="rng-size" type="range" min="0.30" max="3.20" step="0.05" value="1.0" />
+          <input id="rng-size" type="range" min="0.10" max="3.20" step="0.05" value="1.0" />
           <div class="sub-hint" data-i18n="size.hint">脂肪の量と重さを変えます。大きいほど重力による下垂や揺れ幅が増えます。</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-title" data-i18n="firm.title">脂肪の硬さ（張り・柔らかさ）</div>
+        <div class="ctrl" style="margin-bottom:7px;">
+          <div class="ctrl-head"><span data-i18n="firm.amount">脂肪・組織の硬さ</span><span id="val-firmness">100%</span></div>
+          <input id="rng-firmness" type="range" min="20" max="220" step="5" value="100" />
+          <div class="sub-hint" data-i18n="firm.hint">低いほどマシュマロのように柔らかく潰れ・揺れやすくなり、高いほど張りと弾力が増します。</div>
+        </div>
+        <div class="row3">
+          <button class="btn sm" data-firm="45" data-i18n="firm.soft">やわらか</button>
+          <button class="btn sm active" data-firm="100" data-i18n="firm.normal">標準</button>
+          <button class="btn sm" data-firm="170" data-i18n="firm.hard">ハリ強め</button>
         </div>
       </div>
 
@@ -134,7 +174,7 @@
         </div>
         <div class="ctrl" style="margin-bottom:7px;">
           <div class="ctrl-head"><span data-i18n="arm.fwd">前後 (水平内転)</span><span id="val-arm-fwd">8°</span></div>
-          <input id="rng-arm-fwd" type="range" min="-35" max="150" step="1" value="8" />
+          <input id="rng-arm-fwd" type="range" min="-35" max="130" step="1" value="8" />
         </div>
         <div class="row5">
           <button class="btn sm active" data-arm="natural" data-i18n="arm.natural">自然</button>
@@ -169,10 +209,48 @@
       </div>
 
       <div>
-        <div class="sec-title" data-i18n="squeeze.title">左右挟み込み</div>
+        <div class="sec-title" data-i18n="squeeze.title">左右ガラス板（挟み込み）</div>
         <div class="ctrl">
           <div class="ctrl-head"><span data-i18n="squeeze.amount">挟み込み量</span><span id="val-squeeze">0%</span></div>
           <input id="rng-squeeze" type="range" min="0" max="100" step="1" value="0" />
+          <div class="sub-hint" data-i18n="squeeze.hint">左右のガラス板で胸を挟み込みます。アニメ・ドラッグ中もガラスは空間固定で相対移動します。</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-title" data-i18n="rod.title">棒インタラクト（細い物体の押し当て・持ち上げ）</div>
+        <div class="row2" style="margin-bottom:6px;">
+          <button class="btn sm" id="btn-rod" data-i18n="rod.off">棒モード: OFF</button>
+          <button class="btn sm" id="btn-rod-reset" data-i18n="rod.reset">位置リセット</button>
+        </div>
+        <div class="row4" style="margin-bottom:6px;">
+          <button class="btn sm active" data-rod-preset="horiz" data-i18n="rod.horiz">横</button>
+          <button class="btn sm" data-rod-preset="vert" data-i18n="rod.vert">縦</button>
+          <button class="btn sm" data-rod-preset="diag" data-i18n="rod.diag">斜め</button>
+          <button class="btn sm" data-rod-preset="poke" data-i18n="rod.poke">先端突き</button>
+        </div>
+        <div class="ctrl" style="margin-bottom:6px;">
+          <div class="ctrl-head"><span data-i18n="rod.depth">押し込み（奥行き）</span><span id="val-rod-depth">35%</span></div>
+          <input id="rng-rod-depth" type="range" min="0" max="100" step="1" value="35" />
+        </div>
+        <div class="ctrl" style="margin-bottom:6px;">
+          <div class="ctrl-head"><span data-i18n="rod.diameter">棒の太さ（直径）</span><span id="val-rod-diam">18 mm</span></div>
+          <input id="rng-rod-diam" type="range" min="8" max="44" step="1" value="18" />
+        </div>
+        <div class="row2" style="margin-bottom:6px;">
+          <div class="ctrl">
+            <div class="ctrl-head"><span data-i18n="rod.roll">回転角</span><span id="val-rod-roll">0°</span></div>
+            <input id="rng-rod-roll" type="range" min="-90" max="90" step="1" value="0" />
+          </div>
+          <div class="ctrl">
+            <div class="ctrl-head"><span data-i18n="rod.pitch">前後傾き</span><span id="val-rod-pitch">0°</span></div>
+            <input id="rng-rod-pitch" type="range" min="0" max="80" step="1" value="0" />
+          </div>
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-head"><span data-i18n="rod.friction">棒の表面摩擦</span><span id="val-rod-fric">45%</span></div>
+          <input id="rng-rod-fric" type="range" min="0" max="100" step="1" value="45" />
+          <div class="sub-hint" data-i18n="rod.hint">棒モードON時は棒や胸を直接ドラッグして3D移動できます（横・斜め視点からの押し込み・持ち上げも可）。背景ドラッグで視点回転。</div>
         </div>
       </div>
     </div>

@@ -119,6 +119,8 @@ function updateAnatomyVisual(patch, vis, stretch, cut, sizeScale) {
 }
 
 const glassMesh = new THREE.Group();
+const sideGlassL = new THREE.Group();
+const sideGlassR = new THREE.Group();
 {
   const gW = 0.44, gH = 0.34, gT = 0.0055;
   const slabGeo = new THREE.BoxGeometry(gW, gH, gT);
@@ -130,23 +132,100 @@ const glassMesh = new THREE.Group();
     color: 0x4b7f75, roughness: 0.20, metalness: 0.06,
     transparent: true, opacity: 0.80
   });
+  const matLine = new THREE.LineBasicMaterial({ color: 0x8fbdb3, transparent: true, opacity: 0.52 });
   const slab = new THREE.Mesh(slabGeo, [matEdge, matEdge, matEdge, matEdge, matFace, matFace]);
   // Inner/back face sits exactly at local z = 0 (contact plane)
   slab.position.z = gT * 0.5;
   slab.renderOrder = 10;
   glassMesh.add(slab);
 
-  const edgeLines = new THREE.LineSegments(
-    new THREE.EdgesGeometry(slabGeo),
-    new THREE.LineBasicMaterial({ color: 0x8fbdb3, transparent: true, opacity: 0.52 })
-  );
+  const edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(slabGeo), matLine);
   edgeLines.position.z = gT * 0.5;
   edgeLines.renderOrder = 11;
   glassMesh.add(edgeLines);
+
+  // Left & Right Squeeze Glass Panels (inner contact face at local x = 0)
+  const sD = 0.21, sH = 0.34;
+  const sideGeo = new THREE.BoxGeometry(gT, sH, sD);
+  const sideEdgesGeo = new THREE.EdgesGeometry(sideGeo);
+  const sideMats = [matFace, matFace, matEdge, matEdge, matEdge, matEdge];
+
+  const slabL = new THREE.Mesh(sideGeo, sideMats);
+  slabL.position.x = -gT * 0.5;
+  slabL.renderOrder = 10;
+  sideGlassL.add(slabL);
+  const lineL = new THREE.LineSegments(sideEdgesGeo, matLine);
+  lineL.position.x = -gT * 0.5;
+  lineL.renderOrder = 11;
+  sideGlassL.add(lineL);
+
+  const slabR = new THREE.Mesh(sideGeo, sideMats);
+  slabR.position.x = gT * 0.5;
+  slabR.renderOrder = 10;
+  sideGlassR.add(slabR);
+  const lineR = new THREE.LineSegments(sideEdgesGeo, matLine);
+  lineR.position.x = gT * 0.5;
+  lineR.renderOrder = 11;
+  sideGlassR.add(lineR);
 }
 glassMesh.visible = false;
 glassMesh.rotation.order = 'YXZ';
-worldGroup.add(glassMesh);
+sideGlassL.visible = false;
+sideGlassR.visible = false;
+fixtureGroup.add(glassMesh);
+fixtureGroup.add(sideGlassL);
+fixtureGroup.add(sideGlassR);
+
+// Interactive 3D Rod (thin object interaction mode, Three.js r128 compatible Cylinder + 2 Sphere caps)
+const rodMesh = new THREE.Group();
+let rodShaftMesh, rodCapAMesh, rodCapBMesh, rodRingMesh, rodHitMesh;
+{
+  const cylGeo = typeof THREE.CylinderGeometry === 'function'
+    ? new THREE.CylinderGeometry(1, 1, 1, 20)
+    : new THREE.BoxGeometry(1, 1, 1);
+  const sphGeo = new THREE.SphereGeometry(1, 16, 12);
+  const matRodShaft = new THREE.MeshStandardMaterial({
+    color: 0xdce6f2, roughness: 0.24, metalness: 0.52
+  });
+  const matRodTip = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8, roughness: 0.22, metalness: 0.35, emissive: 0x072636
+  });
+  const matRodHandle = new THREE.MeshStandardMaterial({
+    color: 0x334155, roughness: 0.48, metalness: 0.25
+  });
+  rodShaftMesh = new THREE.Mesh(cylGeo, matRodShaft);
+  rodCapAMesh = new THREE.Mesh(sphGeo, matRodTip);
+  rodCapBMesh = new THREE.Mesh(sphGeo, matRodHandle);
+  rodRingMesh = new THREE.Mesh(cylGeo, matRodTip);
+  rodMesh.add(rodShaftMesh, rodCapAMesh, rodCapBMesh, rodRingMesh);
+
+  // Invisible wider raycast collider so even a thin 8mm rod is effortless to grab
+  const matHit = new THREE.MeshBasicMaterial({ visible: false });
+  rodHitMesh = new THREE.Mesh(cylGeo, matHit);
+  rodMesh.add(rodHitMesh);
+}
+rodMesh.visible = false;
+fixtureGroup.add(rodMesh);
+
+const _rodYAxis = new THREE.Vector3(0, 1, 0);
+const _rodDirVec = new THREE.Vector3();
+function updateRodVisual(ax, ay, az, bx, by, bz, radius) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.34;
+  rodMesh.position.set(0.5 * (ax + bx), 0.5 * (ay + by), 0.5 * (az + bz));
+  _rodDirVec.set(dx / len, dy / len, dz / len);
+  if (_rodDirVec.y < -0.9999) rodMesh.quaternion.set(1, 0, 0, 0);
+  else rodMesh.quaternion.setFromUnitVectors(_rodYAxis, _rodDirVec);
+  rodShaftMesh.scale.set(radius, len, radius);
+  rodCapAMesh.position.set(0, -len * 0.5, 0);
+  rodCapAMesh.scale.set(radius, radius, radius);
+  rodCapBMesh.position.set(0,  len * 0.5, 0);
+  rodCapBMesh.scale.set(radius, radius, radius);
+  rodRingMesh.position.set(0, -len * 0.5 + Math.min(0.022, len * 0.12), 0);
+  rodRingMesh.scale.set(radius * 1.08, 0.008, radius * 1.08);
+  const hitR = Math.max(radius + 0.022, 0.032);
+  rodHitMesh.scale.set(hitR, len + 0.05, hitR);
+}
 
 const touchMarker = new THREE.Mesh(
   new THREE.SphereGeometry(0.011, 16, 12),

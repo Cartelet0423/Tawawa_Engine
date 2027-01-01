@@ -230,8 +230,8 @@ const UI_STRINGS = {
     "en": "Resistance to sliding on the glass (0% = freely sliding; 100% = gripping)."
   },
   "squeeze.title": {
-    "ja": "左右挟み込み",
-    "en": "Lateral compression"
+    "ja": "左右ガラス板（挟み込み）",
+    "en": "Side glass plates (compression)"
   },
   "squeeze.amount": {
     "ja": "挟み込み量",
@@ -384,6 +384,94 @@ const UI_STRINGS = {
   "sensor.connected": {
     "ja": "接続中 ({source}) | 揺れ a=({x}, {y}, {z}) m/s²",
     "en": "Connected ({source}) | Shake a=({x}, {y}, {z}) m/s²"
+  },
+  "rod.short": {
+    "ja": "棒",
+    "en": "Rod"
+  },
+  "firm.title": {
+    "ja": "脂肪の硬さ（張り・柔らかさ）",
+    "en": "Tissue firmness (softness / stiffness)"
+  },
+  "firm.amount": {
+    "ja": "脂肪・組織の硬さ",
+    "en": "Tissue firmness"
+  },
+  "firm.hint": {
+    "ja": "低いほどマシュマロのように柔らかく潰れ・揺れやすくなり、高いほど張りと弾力が増します。",
+    "en": "Lower values make tissue softer, easier to compress and more mobile; higher values increase firmness and elasticity."
+  },
+  "firm.soft": {
+    "ja": "やわらか",
+    "en": "Soft"
+  },
+  "firm.normal": {
+    "ja": "標準",
+    "en": "Normal"
+  },
+  "firm.hard": {
+    "ja": "ハリ強め",
+    "en": "Firm"
+  },
+  "squeeze.hint": {
+    "ja": "左右のガラス板で胸を挟み込みます。アニメ・ドラッグ中もガラスは空間固定で相対移動します。",
+    "en": "Compress the breasts between two side plates. The plates remain fixed in space during animation and dragging."
+  },
+  "rod.title": {
+    "ja": "棒インタラクト（細い物体の押し当て・持ち上げ）",
+    "en": "Rod interaction (pressing and lifting)"
+  },
+  "rod.off": {
+    "ja": "棒モード: OFF",
+    "en": "Rod: OFF"
+  },
+  "rod.on": {
+    "ja": "棒モード: ON",
+    "en": "Rod: ON"
+  },
+  "rod.reset": {
+    "ja": "位置リセット",
+    "en": "Reset position"
+  },
+  "rod.horiz": {
+    "ja": "横",
+    "en": "Horizontal"
+  },
+  "rod.vert": {
+    "ja": "縦",
+    "en": "Vertical"
+  },
+  "rod.diag": {
+    "ja": "斜め",
+    "en": "Diagonal"
+  },
+  "rod.poke": {
+    "ja": "先端突き",
+    "en": "Tip press"
+  },
+  "rod.depth": {
+    "ja": "押し込み（奥行き）",
+    "en": "Press depth"
+  },
+  "rod.diameter": {
+    "ja": "棒の太さ（直径）",
+    "en": "Rod diameter"
+  },
+  "rod.roll": {
+    "ja": "回転角",
+    "en": "Rotation"
+  },
+  "rod.pitch": {
+    "ja": "前後傾き",
+    "en": "Pitch"
+  },
+  "rod.friction": {
+    "ja": "棒の表面摩擦",
+    "en": "Rod friction"
+  },
+  "rod.hint": {
+    "ja": "棒モードON時は棒や胸を直接ドラッグして3D移動できます（横・斜め視点からの押し込み・持ち上げも可）。背景ドラッグで視点回転。",
+    "en": "With rod mode on, drag the rod or breast directly in 3D. Press or lift from side or oblique views. Drag the background to orbit."
   }
 };
 const UI_LANGUAGE_KEY = 'tawawa-engine.ui-language';

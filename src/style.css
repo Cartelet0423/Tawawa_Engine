@@ -1,3 +1,4 @@
+
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
       width: 100%; height: 100dvh; overflow: hidden;
@@ -122,20 +123,7 @@
         border-top: none; border-left: 1px solid rgba(255,255,255,0.14);
       }
     }
-
-    /* Language controls and English labels within the existing compact layout. */
+  
     .language-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
     .language-row select { color-scheme: dark; max-width: 60%; }
-    html[lang="en"] .row2 > .btn, html[lang="en"] .row3 > .btn,
-    html[lang="en"] .row4 > .btn, html[lang="en"] .row5 > .btn {
-      min-width: 0; white-space: normal; padding-inline: 3px; line-height: 1.25;
-    }
-    html[lang="en"] .ctrl-head { gap: 6px; }
-    html[lang="en"] .ctrl-head > span:last-child { flex-shrink: 0; }
-    html[lang="en"] .shake-pad > span { text-align: center; padding-inline: 8px; }
-    html[lang="en"] .topbar .hud { min-width: 0; }
-    @media (max-width: 480px) {
-      html[lang="en"] .top-actions { max-width: 47%; }
-      html[lang="en"] .top-actions .btn { padding-inline: 7px; }
-      html[lang="en"] .cam-bar .btn { padding-inline: 6px; }
-    }
+  

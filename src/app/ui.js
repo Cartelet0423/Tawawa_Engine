@@ -220,9 +220,9 @@ document.getElementById('rng-squeeze').oninput = e => {
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
   const m = b.dataset.g;
   document.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('active', x.dataset.g === m));
-  state.gravity = m === 'stand' ? [0,-9.81,0] : m === 'supine' ? [0,0,-9.81] : m === 'prone' ? [0,0,9.81] : m === 'side' ? [-9.81,0,0] : [0,0,0];
+  state.gravity = m === 'stand' ? [0,-9.81,0] : m === 'supine' ? [0,0,-9.81] : m === 'prone' ? [0,0,9.81] : m === 'side' ? [-9.81,0,0] : m === 'inverted' ? [0,9.81,0] : [0,0,0];
   state.poseTargetX = m === 'supine' ? -Math.PI * 0.5 : m === 'prone' ? Math.PI * 0.5 : 0;
-  state.poseTargetZ = m === 'side' ? Math.PI * 0.5 : 0;
+  state.poseTargetZ = m === 'side' ? Math.PI * 0.5 : m === 'inverted' ? Math.PI : 0;
   state.gMagTarget = m === 'zero' ? 0 : 9.81;
 });
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));

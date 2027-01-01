@@ -177,6 +177,7 @@
       <button class="btn sm" data-g="supine" data-i18n="pose.supine">仰向け</button>
       <button class="btn sm" data-g="prone" data-i18n="pose.prone">うつ伏せ</button>
       <button class="btn sm" data-g="side" data-i18n="pose.side">横向き</button>
+      <button class="btn sm" data-g="inverted" data-i18n="pose.inverted">逆さま</button>
       <button class="btn sm" data-g="zero">0G</button>
     </div>
   </div>
@@ -243,7 +244,7 @@
         <div class="sec-title" data-i18n="size.title">サイズ</div>
         <div class="ctrl">
           <div class="ctrl-head"><span data-i18n="size.scale">脂肪ボリューム倍率</span><span id="val-size">1.00x</span></div>
-          <input id="rng-size" type="range" min="0.30" max="3.20" step="0.05" value="1.0" />
+          <input id="rng-size" type="range" min="0.30" max="20.0" step="0.05" value="1.0" />
           <div class="sub-hint" data-i18n="size.hint">脂肪の量と重さを変えます。大きいほど重力による下垂や揺れ幅が増えます。</div>
         </div>
       </div>
@@ -293,11 +294,11 @@
         <div class="row2" style="margin-bottom:6px;">
           <div class="ctrl">
             <div class="ctrl-head"><span data-i18n="glass.pitch">上下角</span><span id="val-gpitch">0°</span></div>
-            <input id="rng-glass-pitch" type="range" min="-45" max="45" step="1" value="0" />
+            <input id="rng-glass-pitch" type="range" min="-90" max="90" step="1" value="0" />
           </div>
           <div class="ctrl">
             <div class="ctrl-head"><span data-i18n="glass.yaw">左右角</span><span id="val-gyaw">0°</span></div>
-            <input id="rng-glass-yaw" type="range" min="-45" max="45" step="1" value="0" />
+            <input id="rng-glass-yaw" type="range" min="-90" max="90" step="1" value="0" />
           </div>
         </div>
         <div class="ctrl">
@@ -434,6 +435,10 @@ const UI_STRINGS = {
   "pose.side": {
     "ja": "横向き",
     "en": "Side"
+  },
+  "pose.inverted": {
+    "ja": "逆さま",
+    "en": "Upside down"
   },
   "tab.motion": {
     "ja": "動き",
@@ -4725,9 +4730,9 @@ document.getElementById('rng-squeeze').oninput = e => {
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
   const m = b.dataset.g;
   document.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('active', x.dataset.g === m));
-  state.gravity = m === 'stand' ? [0,-9.81,0] : m === 'supine' ? [0,0,-9.81] : m === 'prone' ? [0,0,9.81] : m === 'side' ? [-9.81,0,0] : [0,0,0];
+  state.gravity = m === 'stand' ? [0,-9.81,0] : m === 'supine' ? [0,0,-9.81] : m === 'prone' ? [0,0,9.81] : m === 'side' ? [-9.81,0,0] : m === 'inverted' ? [0,9.81,0] : [0,0,0];
   state.poseTargetX = m === 'supine' ? -Math.PI * 0.5 : m === 'prone' ? Math.PI * 0.5 : 0;
-  state.poseTargetZ = m === 'side' ? Math.PI * 0.5 : 0;
+  state.poseTargetZ = m === 'side' ? Math.PI * 0.5 : m === 'inverted' ? Math.PI : 0;
   state.gMagTarget = m === 'zero' ? 0 : 9.81;
 });
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));

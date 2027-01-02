@@ -11,8 +11,8 @@ An independent project inspired by the [OpenOPPAI initiative](https://openoppai.
 ## Features
 
 - Real-time, surface-based soft-tissue dynamics with internal gland nodes, duct springs and Cooper's ligament constraints.
-- Adjustable tissue volume and firmness, ligament elongation and progressive ligament failure.
-- Standing, supine, prone, side-lying and zero-gravity poses; motion presets and device motion input.
+- Adjustable tissue volume, adipose density (300–2000 kg/m³, default 920), firmness and gland mass distribution (dispersed to tip-focused), ligament elongation and progressive ligament failure.
+- Standing, supine, prone, side-lying and zero-gravity poses; torso-driven motion presets, camera-aligned 3D shake input and device motion input.
 - Shoulder and upper-arm articulation using hybrid dual-quaternion / linear blend skinning, coupled to breast attachment positions and arm collision capsules.
 - Bilateral breast contact, local self-intersection correction, direct pointer interaction, world-fixed glass plates and a movable rod with adjustable diameter, orientation and friction.
 - Adjustable garment support and gathering, with a surface-bound garment visualization; skin, grid, X-ray and wireframe views.

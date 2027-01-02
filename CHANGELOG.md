@@ -1,5 +1,29 @@
 # Changelog
 
+## 2027-01-02 — v14.36 revision (10)
+
+- Import the supplied self-intersection regression fixes: separate pinned-rim and interior edge/face piercing correction; enable targeted interior Laplacian unfolding without rigid obstacles.
+- Limit large pointer spring displacements and classify active touch as a contact condition.
+- Limit glass re-projection to 6 mm per application; add anti-fold, sliver rescue and strain limiting after bilateral contact.
+- Clamp body-frame angular velocity and angular acceleration components to ±14 rad/s and ±120 rad/s².
+- Retain the release UI, sensor filter, assets and other source modules; add targeted headless regression checks.
+
+## 2027-01-02 — v14.36 revision (9)
+
+- Import the supplied adjustable adipose density control (300–2000 kg/m³, default 920; presets 500, 920, 1500).
+- Preserve the supplied density-dependent mass cache, gravity/hydrostatic terms and damping scaling without independent physics changes.
+- Add Japanese/English labels, update documentation and extend headless tests to density endpoints and a mid-run change. Retain all existing release-only integrations.
+
+## 2027-01-02 — v14.36 revision (8)
+
+- Import the supplied `openoppai_v14_36_optimized (15).html` physics, visualization and motion updates.
+- Add adjustable gland concentration (dispersed, standard, tip-focused), with updated gland rest positions, mass, radii and ligament/duct rest lengths.
+- Normalize fat and gland masses using nominal tissue densities of 920 and 1040 kg/m³; integrate gravity, hydrostatic and non-inertial forces together with elastic forces.
+- Update the thresholded diagonal-stiffness integrator and local self-collision correction; restrict targeted Laplacian unfolding to external rigid-contact cases.
+- Derive animation forces from a shared six-degree-of-freedom torso trajectory, including translational, Euler, centrifugal and Coriolis terms; use a camera-aligned 3D shake pad.
+- Localize the new controls, retain the existing sensor filter and asset attribution, and extend the headless checks to gland-distribution endpoints and mass normalization.
+- Preserve the supplied model data, rig, bilateral contact implementation, garment rendering and material parameters without independent physics changes.
+
 ## 2027-01-01 — v14.36 revision (7)
 
 - Import the supplied gravity update: signed tetrahedral volume-weighted adipose gravity and volume-averaged hydrostatic pressure, with the mean pressure contribution subtracted from surface forces.

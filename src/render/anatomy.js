@@ -8,7 +8,7 @@ function createAnatomyVisual(patch) {
   const matSinus = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35, emissive: 0x423005 });
   for (let li = 0; li < 6; li++) {
     const m = new THREE.Mesh(
-      new THREE.SphereGeometry(patch.lobeRadius[li] * (li === 0 ? 0.55 : 0.78), 16, 12),
+      new THREE.SphereGeometry(patch.lobeRadiusBase[li] * (li === 0 ? 0.55 : 0.78), 16, 12),
       li === 0 ? matSinus : matLobe
     );
     anatomyGroup.add(m);
@@ -65,7 +65,8 @@ function updateAnatomyVisual(patch, vis, stretch, cut, sizeScale) {
   const lp = patch.lp;
   for (let li = 0; li < 6; li++) {
     vis.lobeMeshes[li].position.set(lp[li*3], lp[li*3+1], lp[li*3+2]);
-    vis.lobeMeshes[li].scale.setScalar(sG);
+    const massVis = Math.cbrt(patch.lobeMass[li] / Math.max(1e-6, patch.lobeMassBase[li]));
+    vis.lobeMeshes[li].scale.setScalar(sG * massVis);
   }
   const dp = vis.ductGeo.attributes.position.array;
   const ai = patch.apexIdx * 3;

@@ -21,6 +21,11 @@ const cases = [
   { name:'larger', g:[0,-9.81,0], stretch:0.2, cut:0, size:1.25 },
   { name:'large-walk', g:[0,-9.81,0], stretch:0, cut:0, size:3.2, walk:true },
   { name:'rod', g:[0,-9.81,0], stretch:0, cut:0, size:1, rod:true },
+  { name:'gland-dispersed', g:[0,-9.81,0], stretch:0, cut:0, size:1, focus:0 },
+  { name:'gland-tip-focused', g:[0,-9.81,0], stretch:0, cut:0, size:1, focus:1 },
+  { name:'fat-density-min', g:[0,-9.81,0], stretch:0, cut:0, size:1, density:300 },
+  { name:'fat-density-max', g:[0,-9.81,0], stretch:0, cut:0, size:1, density:2000 },
+  { name:'fat-density-change', g:[0,-9.81,0], stretch:0, cut:0, size:1, density:500, changeDensity:1500 },
   { name:'glass', g:[0,-9.81,0], stretch:0, cut:0, size:1,
     glass:{px:0,py:0.01,pz:0.13,nx:0,ny:0,nz:1,mu:0.75} },
 ];
@@ -28,24 +33,53 @@ for (const c of cases) {
   const context = vm.createContext({atob, input:c});
   vm.runInContext(core,context,{timeout:10000});
   const result = vm.runInContext(`(() => {
-    const h=1/720, sizeDamp=input.size>1?input.size**(-0.42):1;
-    const damp=Math.exp(-4.6*sizeDamp*h), dampRel=Math.exp(-11.2*(0.55+0.45*sizeDamp)*h);
-    globalThis.state={anim:'walk',animSpeed:1,poseRotX:0,poseRotZ:0,gMag:9.81,sensorOn:false};
-    globalThis._animOut={gL:[0,0,0],gR:[0,0,0],visPos:[0,0,0],visRot:[0,0,0]};
+    const h=1/720;
+    let rho=input.density??RHO_FAT;
+    if(input.density!==undefined) for(const p of [patchL,patchR]) applyPatchFatDensity(p,rho);
+    globalThis.state={anim:'walk',animSpeed:1,poseRotX:0,poseRotZ:0,gMag:9.81,sensorOn:false,sizeScale:input.size};
+    if(input.focus!==undefined) for(const p of [patchL,patchR]) applyPatchGlandFocus(p,input.focus);
+    const q=new Float64Array(6),qd=new Float64Array(6),qdd=new Float64Array(6);
     const rod=input.rod?transformRodToBody(-0.17,-0.02,0.165,0.17,-0.02,0.165,0.009,0.45,{Rfb:[1,0,0,0,1,0,0,0,1],tfb:[0,0,0]},null,{}):null;
     for(let i=0;i<360;i++) {
-      const drv=input.walk?computeAnimationForces(i*h*1.5):null;
-      for(const p of [patchL,patchR]) stepPatchV14_4(p,input.stretch,input.cut,input.size,drv?(p===patchL?drv.gL:drv.gR):input.g,input.glass||null,null,{active:false},h,damp,dampRel,0,0,1,null,rod);
+      if(i===180 && input.changeDensity!==undefined) { rho=input.changeDensity; for(const p of [patchL,patchR]) {const vol=p._volTargetEff; applyPatchFatDensity(p,rho); if(p._volTargetEff!==vol) throw Error("density change reset volume target");} }
+      const effMassScale=input.size*rho/RHO_FAT, sizeDamp=effMassScale>1?effMassScale**(-0.42):1;
+      const damp=Math.exp(-4.6*sizeDamp*h), dampRel=Math.exp(-11.2*(0.55+0.45*sizeDamp)*h);
+      if(input.walk){evalAnimationTorsoKinematics('walk',i*h*1.5,1.5,q,qd,qdd);computeTorsoFrameKinematics(q,qd,qdd,0,0,0,_frameKin);}
+      for(const p of [patchL,patchR]) stepPatchV14_4(p,input.stretch,input.cut,input.size,input.walk?_frameKin.gGrav:input.g,input.glass||null,null,{active:false},h,damp,dampRel,0,0,1,null,rod,input.walk?_frameKin:null);
       resolveBreastContact(patchL,patchR,input.size,h,input.glass||null,null,rod);
     }
-    return {finite:[X,V,patchL.lp,patchR.lp,patchL.lvel,patchR.lvel].every(a=>a.every(Number.isFinite)),
+    const massErrors=[patchL,patchR].map(p=>{const s=input.size, vg=0.30*BREAST_BASE_VOL*(s<1?s:s**0.55), vf=Math.max(BREAST_BASE_VOL*s*0.15,BREAST_BASE_VOL*s-vg);return Math.max(Math.abs(p._cMEffConst.reduce((a,b)=>a+b,0)-rho*vf),Math.abs(p._cLobeMass.reduce((a,b)=>a+b,0)-RHO_GLAND*vg));});
+    return {massErrors,finite:[X,V,patchL.lp,patchR.lp,patchL.lvel,patchR.lvel].every(a=>a.every(Number.isFinite)),
       leftVolume:patchL.lastVol, rightVolume:patchR.lastVol,
       maxDisplacement:Math.max(...Array.from(X,(v,i)=>Math.abs(v-V0_REST[i]))),
       apexDy:X[META.apexL*3+1]-V0_REST[META.apexL*3+1]};
   })()`, context,{timeout:20000});
+  assert.ok(result.massErrors.every(e=>e<1e-10),`${c.name}: mass normalization`);
   assert.ok(result.finite, `${c.name}: non-finite state`);
   assert.ok(result.leftVolume>0 && result.rightVolume>0, `${c.name}: invalid patch volume`);
   assert.ok(result.maxDisplacement>0 && result.maxDisplacement<0.5, `${c.name}: unexpected displacement`);
   console.log(c.name,JSON.stringify(result));
 }
-console.log('PASS: eight headless solver smoke cases (bra disabled; rest-pose arm capsules).');
+console.log('PASS: thirteen headless solver smoke cases (bra disabled; rest-pose arm capsules).');
+
+// Isolated regression checks: interior piercing must withdraw the shallowest endpoint;
+// a pinned-rim triangle must preserve the outward correction even if the other tip is shallower.
+const regression = vm.createContext({atob});
+vm.runInContext(core, regression, {timeout:10000});
+const checks = vm.runInContext(`(() => {
+  function checkPierce(z0,z1,rim) {
+    X.set([0,0,0, 0.02,0,0, 0,0.02,0, 0.005,0.005,z0, 0.005,0.005,z1]);
+    const delta=new Float64Array(15), hit=new Int32Array(5), weights=new Float64Array(5).fill(1);
+    const severity=_unpierceEdgeVsTri(9,12,3,4,0,3,6,rim?-1:0,1,2,0,0,1,weights,delta,hit);
+    return {severity, dz0:delta[11],dz1:delta[14],faceZ:delta[2]+delta[5]+delta[8],rimZ:delta[2]};
+  }
+  globalThis.state={poseRotX:0,poseRotZ:0,gMag:9.81,sensorOn:false};
+  computeTorsoFrameKinematics([0,0,0,0,0,0],[0,0,0,100,-100,100],[0,0,0,1000,-1000,1000],0,0,0,_frameKin);
+  return {positive:checkPierce(0.002,-0.008,false),negative:checkPierce(-0.002,0.008,false),rim:checkPierce(0.002,-0.008,true),omega:Array.from(_frameKin.omega),alpha:Array.from(_frameKin.alpha)};
+})()`,regression,{timeout:10000});
+assert.ok(checks.positive.severity>0 && checks.positive.dz0<0 && checks.positive.dz1===0 && checks.positive.faceZ>0);
+assert.ok(checks.negative.severity>0 && checks.negative.dz0>0 && checks.negative.dz1===0 && checks.negative.faceZ<0);
+assert.ok(checks.rim.severity>0 && checks.rim.dz0===0 && checks.rim.dz1>0 && checks.rim.rimZ===0);
+assert.ok(checks.omega.every(v=>Math.abs(v)===14));
+assert.ok(checks.alpha.every(v=>Math.abs(v)===120));
+console.log('PASS: interior/rim piercing direction and angular limits',JSON.stringify(checks));

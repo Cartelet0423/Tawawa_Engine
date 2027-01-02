@@ -183,7 +183,11 @@ function initPatch(p) {
   for (let i = 0; i < nIn; i++) { sumM0 += massSkinArr[i]; sumMW0 += massSkinArr[i] * wIn[i]; }
   const invAvgW = sumMW0 > 1e-8 ? (sumM0 / sumMW0) : 1.0;
   const cMEffConst = new Float64Array(nIn);
-  return {
+
+  const lobes0Base = new Float64Array(lobes0);
+  const lobeMassBase = new Float64Array(p.lobe_mass);
+  const lobeRadiusBase = new Float64Array(p.lobe_radius);
+  const patchObj = {
     side: p.side, apexIdx: p.apex_idx, inner, inner3, nIn, g2l, F_patch,
     nFP, fA3, fB3, fC3, fLa, fLb, fLc, fLa3, fLb3, fLc3,
     nE, eU3, eV3, eLu, eLv, eLu3, eLv3, nInE, inEU3, inEV3, inELu, inELv, inELu3, inELv3,
@@ -197,16 +201,19 @@ function initPatch(p) {
     vol0: p.vol0, massSkin: massSkinArr, meanArea0, _invAvgW: invAvgW,
     G_base0: new Float64Array(p.G_base),
     G_base: new Float64Array(p.G_base),
-    lobes0Rest: new Float64Array(lobes0),
-    lobes0, lp: new Float64Array(lobes0), lvel: new Float64Array(6 * 3),
-    lobeMass: new Float64Array(p.lobe_mass), lobeRadius: new Float64Array(p.lobe_radius),
+    lobes0Base, lobeMassBase, lobeRadiusBase,
+    lobes0Rest: new Float64Array(lobes0Base),
+    lobes0, lp: new Float64Array(lobes0Base), lvel: new Float64Array(6 * 3),
+    lobeMass: new Float64Array(lobeMassBase), lobeRadius: new Float64Array(lobeRadiusBase),
     ductEdges: new Int32Array(p.duct_edges.flat()), L0_ducts: new Float64Array(p.L0_ducts),
     nl1: new Int32Array(p.nl1), nl2: new Int32Array(p.nl2),
+    L0_c1Base: new Float64Array(p.L0_c1), L0_c2Base: new Float64Array(p.L0_c2),
     L0_c1: new Float64Array(p.L0_c1), L0_c2: new Float64Array(p.L0_c2),
     cutOrder: new Float64Array(p.cut_order),
     wNipple, L0_nipple: new Float64Array(p.L0_nipple),
     H0_in: new Float64Array(p.H0_in), lastVol: p.vol0,
     bufGrav: new Float64Array(nIn * 3), bufAreaN: new Float64Array(nIn * 3),
+    bufFLGrav: new Float64Array(6 * 3),
     bufFI: new Float64Array(nIn * 3),
     bufKDiag: new Float64Array(nIn), bufCDiag: new Float64Array(nIn),
     bufFL: new Float64Array(6 * 3), bufKL: new Float64Array(6), bufCL: new Float64Array(6),
@@ -229,8 +236,9 @@ function initPatch(p) {
     _activeDegenT: new Int32Array(nFP),
     _cTriMinCr2: new Float64Array(nFP),
     _contactFlag: new Uint8Array(nIn),
-    // Per-parameter cached arrays (recomputed only when cooperStretch/cooperCut/sizeScale/firmness changes)
-    _pStretch: -1, _pCut: -1, _pSize: -1, _pFirm: -1,
+    // Per-parameter cached arrays (recomputed only when cooperStretch/cooperCut/sizeScale/firmness/glandFocus/rhoFat changes)
+    _pStretch: -1, _pCut: -1, _pSize: -1, _pFirm: -1, _pGlandFocus: -1, _pRhoFat: -1,
+    _glandFocus: 0.5, _rhoFat: 920.0, _cDeltaM: new Float64Array(nIn),
     _cAlive: new Float64Array(nIn), _cL1_0: new Float64Array(nIn), _cL1Rest: new Float64Array(nIn),
     _cL2Rest: new Float64Array(nIn), _cLmax: new Float64Array(nIn), _cGelF: new Float64Array(nIn),
     _cCurvMem: new Float64Array(nIn), _cH0eff: new Float64Array(nIn),
@@ -245,6 +253,96 @@ function initPatch(p) {
     _volTarget: p.vol0, _volTargetEff: p.vol0, _stFactor: 1, _sLin15: 1, _gammaPos: 0, _gammaConc: 0,
     _toeStrain: 0.34, _maxPocket: 0.05
   };
+  applyPatchGlandFocus(patchObj, 0.5, true);
+  return patchObj;
+}
+
+// Smooth 3-keyframe interpolation of mammary gland & parenchymal COM distribution:
+//   focus = 0.0 (widely dispersed near chest wall & peripheral quadrants, gland COM ~34% base->apex)
+//   focus = 0.5 (standard distal-core default matching pre-slider tuning, gland COM ~70% base->apex)
+//   focus = 1.0 (strongly tip-concentrated retro-areolar core, gland COM ~78% base->apex + distal mass shift)
+// Strictly conserves total gland & fat mass (RHO_GLAND / RHO_FAT) and balanced Cooper pre-tension.
+const _GLAND_RAD_SPREAD0 = [1.0, 1.32, 1.35, 1.05, 1.0, 1.22];
+const _GLAND_Z_FRAC0     = [0.68, 0.62, 0.60, 0.72, 0.62, 0.66];
+const _GLAND_MASS_W0     = [0.03, 0.22, 0.23, 0.20, 0.10, 0.22];
+const _GLAND_RAD_0       = [0.0085, 0.0155, 0.0150, 0.0150, 0.0140, 0.0148];
+
+const _GLAND_SHIFT_50    = [0.12, 0.22, 0.26, 0.26, 0.24, 0.26];
+const _GLAND_MASS_W50    = [0.30, 0.10, 0.11, 0.11, 0.27, 0.11];
+const _GLAND_RAD_50      = [0.0105, 0.0128, 0.0125, 0.0125, 0.0130, 0.0125];
+
+const _GLAND_SHIFT_100   = [0.24, 0.34, 0.38, 0.38, 0.35, 0.38];
+const _GLAND_MASS_W100   = [0.52, 0.035, 0.04, 0.04, 0.325, 0.04];
+const _GLAND_RAD_100     = [0.0095, 0.0110, 0.0108, 0.0108, 0.0115, 0.0108];
+
+function applyPatchGlandFocus(p, focus, snapLive = false) {
+  const f = clamp(focus, 0.0, 1.0);
+  p._glandFocus = f;
+  const ap3 = p.apexIdx * 3;
+  const apx = V0_REST[ap3], apy = V0_REST[ap3 + 1], apz = V0_REST[ap3 + 2];
+  const gbx = p.G_base0[0], gby = p.G_base0[1], gbz = p.G_base0[2];
+  const baseL = p.lobes0Base, restL = p.lobes0Rest, liveRestL = p.lobes0;
+  const baseM = p.lobeMassBase, outM = p.lobeMass, outR = p.lobeRadius;
+  let sumM = 0;
+  for (let li = 0; li < 6; li++) sumM += baseM[li];
+  for (let li = 0; li < 6; li++) {
+    const o = li * 3;
+    const oldRx = restL[o], oldRy = restL[o + 1], oldRz = restL[o + 2];
+    const bx = baseL[o], by = baseL[o + 1], bz = baseL[o + 2];
+    const p0x = gbx + (bx - gbx) * _GLAND_RAD_SPREAD0[li];
+    const p0y = gby + (by - gby) * _GLAND_RAD_SPREAD0[li];
+    const p0z = gbz + (bz - gbz) * _GLAND_Z_FRAC0[li];
+    const p5x = bx + (apx - bx) * _GLAND_SHIFT_50[li];
+    const p5y = by + (apy - by) * _GLAND_SHIFT_50[li];
+    const p5z = bz + (apz - bz) * _GLAND_SHIFT_50[li];
+    const p1x = bx + (apx - bx) * _GLAND_SHIFT_100[li];
+    const p1y = by + (apy - by) * _GLAND_SHIFT_100[li];
+    const p1z = bz + (apz - bz) * _GLAND_SHIFT_100[li];
+    let nx, ny, nz, mw, rv;
+    if (f <= 0.5) {
+      const u = f * 2.0;
+      nx = p0x + (p5x - p0x) * u; ny = p0y + (p5y - p0y) * u; nz = p0z + (p5z - p0z) * u;
+      mw = _GLAND_MASS_W0[li] + (_GLAND_MASS_W50[li] - _GLAND_MASS_W0[li]) * u;
+      rv = _GLAND_RAD_0[li]   + (_GLAND_RAD_50[li]   - _GLAND_RAD_0[li])   * u;
+    } else {
+      const u = (f - 0.5) * 2.0;
+      nx = p5x + (p1x - p5x) * u; ny = p5y + (p1y - p5y) * u; nz = p5z + (p1z - p5z) * u;
+      mw = _GLAND_MASS_W50[li] + (_GLAND_MASS_W100[li] - _GLAND_MASS_W50[li]) * u;
+      rv = _GLAND_RAD_50[li]   + (_GLAND_RAD_100[li]   - _GLAND_RAD_50[li])   * u;
+    }
+    restL[o] = nx; restL[o + 1] = ny; restL[o + 2] = nz;
+    // Preserve current arm/shoulder pose offset stored in (lobes0 - lobes0Rest)
+    liveRestL[o]     += (nx - oldRx);
+    liveRestL[o + 1] += (ny - oldRy);
+    liveRestL[o + 2] += (nz - oldRz);
+    if (snapLive) {
+      p.lp[o] = liveRestL[o]; p.lp[o + 1] = liveRestL[o + 1]; p.lp[o + 2] = liveRestL[o + 2];
+    }
+    outM[li] = sumM * mw;
+    outR[li] = rv;
+  }
+  const dE = p.ductEdges, L0d = p.L0_ducts;
+  for (let d = 0; d < dE.length; d += 2) {
+    const u3 = dE[d] * 3, v3 = dE[d + 1] * 3;
+    L0d[d >> 1] = Math.hypot(restL[u3] - restL[v3], restL[u3 + 1] - restL[v3 + 1], restL[u3 + 2] - restL[v3 + 2]);
+  }
+  const nIn = p.nIn, inner3 = p.inner3, nl1 = p.nl1, nl2 = p.nl2;
+  const L0c1 = p.L0_c1, L0c2 = p.L0_c2, wNip = p.wNipple, L0n = p.L0_nipple;
+  for (let i = 0; i < nIn; i++) {
+    const vi = inner3[i];
+    const l1 = nl1[i] * 3, l2 = nl2[i] * 3;
+    L0c1[i] = Math.hypot(V0_REST[vi] - restL[l1], V0_REST[vi + 1] - restL[l1 + 1], V0_REST[vi + 2] - restL[l1 + 2]);
+    L0c2[i] = Math.hypot(V0_REST[vi] - restL[l2], V0_REST[vi + 1] - restL[l2 + 1], V0_REST[vi + 2] - restL[l2 + 2]);
+    if (wNip[i] > 1e-4) {
+      L0n[i] = Math.hypot(V0_REST[vi] - restL[0], V0_REST[vi + 1] - restL[1], V0_REST[vi + 2] - restL[2]);
+    }
+  }
+  p._pGlandFocus = -1; // force syncPatchParams refresh on next substep without resetting _volTargetEff
+}
+
+function applyPatchFatDensity(p, rhoFat) {
+  p._rhoFat = clamp(rhoFat, 300.0, 2000.0);
+  p._pRhoFat = -1; // force syncPatchParams refresh on next substep without resetting _volTargetEff
 }
 
 const patchL = initPatch(META.patchL);

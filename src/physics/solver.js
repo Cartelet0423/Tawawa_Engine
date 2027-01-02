@@ -894,13 +894,19 @@ function projectArmCapsules(arr, o, margin, wFactor, refX, refY, refZ, velArr) {
   return hit;
 }
 
+// Realistic human breast tissue densities (kg/m^3): adipose fat ~920, fibroglandular mammary tissue ~1040
+const RHO_FAT = 920.0;
+const RHO_GLAND = 1040.0;
+
 function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0) {
-  if (p._pStretch === cooperStretch && p._pCut === cooperCut && p._pSize === sizeScale && p._pFirm === firmness) return;
+  if (p._pStretch === cooperStretch && p._pCut === cooperCut && p._pSize === sizeScale && p._pFirm === firmness && p._pGlandFocus === p._glandFocus && p._pRhoFat === p._rhoFat) return;
   const firstInit = p._pSize < 0;
   p._pStretch = cooperStretch;
   p._pCut = cooperCut;
   p._pSize = sizeScale;
   p._pFirm = firmness;
+  p._pGlandFocus = p._glandFocus;
+  p._pRhoFat = p._rhoFat;
 
   const sLin = Math.cbrt(sizeScale);
   const isSmall = sizeScale < 1.0;
@@ -909,11 +915,9 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   const sGland = isSmall ? sLin : Math.pow(sizeScale, 0.25);
   p._sLin = sLin;
   p._sGland = sGland;
-  p._sGland3 = Math.max(0.10, sizeScale);
   p._sNipDuct = isSmall ? Math.pow(sizeScale, 0.24) : sLin;
-  // Hydrostatic force (rho * g*h * dA) already scales naturally as L * L^2 = sizeScale; do not double-scale for large sizes
+  // Hydrostatic force (rho * g*h * dA) already scales naturally as L * L^2 = sizeScale; suppress open-cone rim artifact only when small
   p._hydroScale = isSmall ? Math.pow(sizeScale, 1.4) : 1.0;
-  p._gravScale = isSmall ? (0.42 + 0.58 * sizeScale) : 1.0;
   p._cCollarMul = 1.0 - 0.45 * cooperCut;
   p._volTarget = Math.max(p.vol0 * 0.10, p.vol0 + (sizeScale - 1.0) * BREAST_BASE_VOL);
   if (firstInit) p._volTargetEff = p._volTarget;
@@ -930,7 +934,7 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   p._maxPocket = (0.060 + 0.120 * Math.max(cooperCut, 0.6 * cooperStretch)) * sLin;
 
   const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn, wIn15 = p.wIn15, massSkin = p.massSkin, cutOrder = p.cutOrder;
-  const L0_c1 = p.L0_c1, L0_c2 = p.L0_c2, H0_in = p.H0_in;
+  const L0_c1 = p.L0_c1, L0_c2 = p.L0_c2, L0_c1Base = p.L0_c1Base, L0_c2Base = p.L0_c2Base, H0_in = p.H0_in;
   const cAlive = p._cAlive, cL1_0 = p._cL1_0, cL1Rest = p._cL1Rest, cL2Rest = p._cL2Rest;
   const cLmax = p._cLmax, cGelF = p._cGelF, cCurvMem = p._cCurvMem, cH0eff = p._cH0eff;
   const cInvMGrav = p._cInvMGrav, cMEff = p._cMEffConst;
@@ -947,29 +951,70 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
     const alive = clamp(1.0 - (cooperCut - thr) / 0.22, 0, 1);
     cAlive[i] = alive;
     const l10 = L0_c1[i] * sLoc;
+    const l20 = L0_c2[i] * sLoc;
+    const l1Base = L0_c1Base[i] * sLoc;
+    const l2Base = L0_c2Base[i] * sLoc;
     // Smoothly shorten Cooper's ligaments when firmness > 1.0 (stronger in upper pole), staying in equilibrium with adipose gel
     const upperW = smoothstep(-0.025, 0.055, V0[inner3[i] + 1]);
     const firmLenMul = clamp(1.0 - fHi * (0.030 + 0.080 * upperW), 0.86, 1.0);
     cL1_0[i] = l10 * (0.45 + 0.55 * firmLenMul);
-    cL1Rest[i] = l10 * stMul1 * firmLenMul;
-    cL2Rest[i] = L0_c2[i] * sLoc * stMul2 * firmLenMul;
+    // Keep baseline pre-tension balanced relative to L0_c1Base/L0_c2Base so shifting gland COM distally never creates artificial rearward pull
+    cL1Rest[i] = Math.max(l10 * 0.55, (l10 + (stMul1 - 1.0) * l1Base) * firmLenMul);
+    cL2Rest[i] = Math.max(l20 * 0.55, (l20 + (stMul2 - 1.0) * l2Base) * firmLenMul);
     // Keep internal lobes contained inside the skin pouch even when Cooper's ligaments are cut (pure internal skin<->lobe tether transfers full lobe weight to skin)
     cLmax[i] = l10 * (1.50 + 0.55 * (1.0 - alive) + 0.35 * cooperStretch);
     cGelF[i] = (0.22 + 0.78 * alive * stGel) * firmness;
     cCurvMem[i] = 0.55 * (0.28 + 0.72 * alive * stGel);
     cH0eff[i] = isSmall ? (H0_in[i] * sLin) : (H0_in[i] / Math.pow(sLin, 0.22));
-    // True adipose mass conservation: total patch mass scales strictly linearly with volume (sizeScale)
-    const mScale = Math.max(0.10, isSmall ? (1.0 + (sizeScale - 1.0) * wi) : (1.0 + (sizeScale - 1.0) * wi * invAvgW));
-    const mi = massSkin[i] * mScale;
-    cInvMGrav[i] = 1.0 / (mi * 1.35);
+    // Relative spatial mass profile (normalized below to exact real adipose mass = RHO_FAT * volFat)
+    const mW = isSmall ? (0.35 + 0.65 * wi) : (1.0 + (sizeScale - 1.0) * wi * invAvgW);
+    cMEff[i] = massSkin[i] * mW;
+  }
+
+  // Exact tissue mass conservation across all sizes (0.10x - 3.20x):
+  //   30% fibroglandular (1040 kg/m^3, scaling sublinearly for >1.0x) + adipose fat (920 kg/m^3)
+  const clampedScale = Math.max(0.10, sizeScale);
+  const volReal = BREAST_BASE_VOL * clampedScale;
+  const volGland = 0.30 * BREAST_BASE_VOL * (isSmall ? clampedScale : Math.pow(sizeScale, 0.55));
+  const volFat = Math.max(volReal * 0.15, volReal - volGland);
+  const targetFatMass = p._rhoFat * volFat;
+  const targetGlandMass = RHO_GLAND * volGland;
+
+  // Normalize open-cone body gravity to true adipose volume fraction (removes constant chest-wall cone offset vol0 - BREAST_BASE_VOL)
+  const baseFatConeFrac = (0.70 * BREAST_BASE_VOL) / Math.max(1e-6, p.vol0);
+  const curFatConeFrac = volFat / Math.max(1e-6, p._volTarget);
+  const coneRatio = curFatConeFrac / baseFatConeFrac;
+  p._gravScale = isSmall ? Math.sqrt(coneRatio) : Math.pow(coneRatio, 0.30);
+
+  // Strictly mass-conserving proximal/distal parenchymal redistribution centered at glandFocus = 0.5 (zero shift at standard 50%)
+  const gBias = (p._glandFocus - 0.5) * 2.0; // -1 (dispersed) .. 0 (standard) .. +1 (tip-concentrated)
+  const kBias = gBias >= 0 ? (1.15 * gBias) : (1.25 * gBias);
+  let sumSkinBase = 0, sumSkinFocus = 0, sumLobeRaw = 0;
+  for (let i = 0; i < nIn; i++) {
+    sumSkinBase += cMEff[i];
+    sumSkinFocus += cMEff[i] * Math.exp(kBias * (wIn[i] - 0.5));
+  }
+  for (let li = 0; li < 6; li++) sumLobeRaw += p.lobeMass[li];
+  const skinNormBase = targetFatMass / Math.max(1e-6, sumSkinBase);
+  const skinNormFocus = targetFatMass / Math.max(1e-6, sumSkinFocus);
+  const lobeNorm = targetGlandMass / Math.max(1e-6, sumLobeRaw);
+  p._sGland3 = lobeNorm;
+  const cDeltaM = p._cDeltaM;
+
+  for (let i = 0; i < nIn; i++) {
+    const wi = wIn[i];
+    const miBase = cMEff[i] * skinNormBase;
+    const mi = cMEff[i] * Math.exp(kBias * (wi - 0.5)) * skinNormFocus;
+    cDeltaM[i] = mi - miBase; // exact zero-sum deltaM for gravitational equivalence in patchStepGravity
     cMEff[i] = mi;
+    cInvMGrav[i] = 1.0 / (mi * 1.35);
     const invMi = 1.0 / mi;
     cInvMEff[i] = invMi;
     cInvMVol[i] = wIn15[i] * invMi;
     cInvMContact[i] = wi * invMi;
   }
   for (let li = 0; li < 6; li++) {
-    p._cLobeMass[li] = p.lobeMass[li] * p._sGland3;
+    p._cLobeMass[li] = p.lobeMass[li] * lobeNorm;
     p._cLobeRad[li] = p.lobeRadius[li] * sGland;
   }
   const nE = p.nE, wEdge = p.wEdge, L0 = p.L0;
@@ -1027,13 +1072,15 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   }
 }
 
-// --- Stage A: Exact 1G Volume-Weighted Gravity + Volume-Averaged Hydrostatic Teardrop Pressure ---
-function patchStepGravity(p, gVec, h) {
+// --- Stage A: Exact 1G Volume-Weighted Gravity + Hydrostatic Teardrop Pressure + Exact Non-Inertial Forces ---
+// Stored as true forces in p.bufGrav / p.bufFLGrav (never pre-added to V before implicit integration,
+// so static & dynamic equilibrium F_elastic + F_grav + m*a_inert = 0 holds identically at any stiffness!)
+function patchStepGravity(p, gVec, frame = null) {
   const nFP = p.nFP, fA3 = p.fA3, fB3 = p.fB3, fC3 = p.fC3;
   const fLa3 = p.fLa3, fLb3 = p.fLb3, fLc3 = p.fLc3;
   const ox = p.G_base[0], oy = p.G_base[1], oz = p.G_base[2];
   const gxV = gVec[0], gyV = gVec[1], gzV = gVec[2];
-  const rhoFat = 740.0;
+  const rhoFat = p._rhoFat;
   const hydroCoeff = (rhoFat * p._hydroScale) / 6.0;
   const gravCoeff = 0.25 * (rhoFat * p._gravScale);
   const fGrav = p.bufGrav; fGrav.fill(0);
@@ -1071,20 +1118,23 @@ function patchStepGravity(p, gVec, h) {
     }
   }
   const gDotMeanCoeff = hydroCoeff * (gDotSum / Math.max(1e-8, vCurrLocal));
-  const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn, cInvMGrav = p._cInvMGrav;
+  const nIn = p.nIn, wIn = p.wIn, cDeltaM = p._cDeltaM, inv135 = 1.0 / 1.35;
   for (let i = 0; i < nIn; i++) {
-    const vi = inner3[i], o = i * 3;
-    const sc = h * wIn[i] * cInvMGrav[i];
-    V[vi]     += (fGrav[o]     - gDotMeanCoeff * areaN[o])     * sc;
-    V[vi + 1] += (fGrav[o + 1] - gDotMeanCoeff * areaN[o + 1]) * sc;
-    V[vi + 2] += (fGrav[o + 2] - gDotMeanCoeff * areaN[o + 2]) * sc;
+    const o = i * 3;
+    const scF = wIn[i] * inv135;
+    const dm = cDeltaM[i];
+    fGrav[o]     = (fGrav[o]     - gDotMeanCoeff * areaN[o])     * scF + dm * gxV;
+    fGrav[o + 1] = (fGrav[o + 1] - gDotMeanCoeff * areaN[o + 1]) * scF + dm * gyV;
+    fGrav[o + 2] = (fGrav[o + 2] - gDotMeanCoeff * areaN[o + 2]) * scF + dm * gzV;
   }
-  const lvel = p.lvel;
-  const hgX = h * p._gravScale * gxV, hgY = h * p._gravScale * gyV, hgZ = h * p._gravScale * gzV;
+  // Mammary gland lobes carry exact physical mass (RHO_GLAND * volGland) and always experience true 1G gravity
+  const fLGrav = p.bufFLGrav, cLobeMass = p._cLobeMass;
   for (let li = 0; li < 6; li++) {
-    const o = li * 3;
-    lvel[o] += hgX; lvel[o + 1] += hgY; lvel[o + 2] += hgZ;
+    const o = li * 3, ml = cLobeMass[li];
+    fLGrav[o] = ml * gxV; fLGrav[o + 1] = ml * gyV; fLGrav[o + 2] = ml * gzV;
   }
+  // Exact per-vertex non-inertial coordinate transform forces: m_i * (a_inert - alpha_B x r_i - omega_B x (omega_B x r_i) - 2*omega_B x v_i)
+  if (frame !== null) applyExactFrameInertia(p, frame);
 }
 
 // --- Stage B1-B3: Mammary Gland Tree, Cooper's Ligaments, Adipose Gel, Collar & Skin Membrane Edges ---
@@ -1392,9 +1442,13 @@ function patchStepTouchBraAndIntegrate(p, sizeScale, touch, braSupport, braGathe
       if (wt > 1e-4) {
         const vi = inner3[i], o = i * 3;
         const kT = kTouchBase * wt;
-        fI[o]     += kT * (tx + toff[o]     - X[vi]);
-        fI[o + 1] += kT * (ty + toff[o + 1] - X[vi + 1]);
-        fI[o + 2] += kT * (tz + toff[o + 2] - X[vi + 2]);
+        let tdx = tx + toff[o] - X[vi], tdy = ty + toff[o + 1] - X[vi + 1], tdz = tz + toff[o + 2] - X[vi + 2];
+        const tdLen = Math.sqrt(tdx * tdx + tdy * tdy + tdz * tdz);
+        const tdCap = 0.065 * p._sLin;
+        if (tdLen > tdCap) { const sc = (tdCap * Math.tanh(tdLen / tdCap)) / tdLen; tdx *= sc; tdy *= sc; tdz *= sc; }
+        fI[o]     += kT * tdx;
+        fI[o + 1] += kT * tdy;
+        fI[o + 2] += kT * tdz;
         kDiag[i]  += kT;
         cDiag[i]  += cTouchBase * wt;
       }
@@ -1549,17 +1603,22 @@ function patchStepTouchBraAndIntegrate(p, sizeScale, touch, braSupport, braGathe
   const cmVxD = cmVx * damp, cmVyD = cmVy * damp, cmVzD = cmVz * damp;
   const h2 = h * h;
 
-  // COM-split unconditionally stable symplectic velocity update (zero artificial relative-velocity damping!)
+  // COM-split thresholded symplectic velocity update:
+  //   - Exact static/dynamic equilibrium (F_elastic + F_grav + m*a_inert = 0) at ANY stiffness kDiag
+  //   - Zero artificial relative-velocity damping (mImp/mImp = 1.0) while unconditionally stable (h^2*k/mImp < 1 < 4)
+  //   - Exact mass mi below ~54 Hz (h^2*k <= 0.22*m) with zero COM drag
+  const fGrav = p.bufGrav, fLGrav = p.bufFLGrav;
   const xPrev = p.bufXPrev;
   for (let i = 0; i < nIn; i++) {
     const vi = inner3[i], o = i * 3, mi = mEff[i];
     xPrev[o] = X[vi]; xPrev[o + 1] = X[vi + 1]; xPrev[o + 2] = X[vi + 2];
-    const mK = mi + h2 * kDiag[i];
-    const invD = 1.0 / (mK + h * cDiag[i]);
-    const mKDR = mK * dampRel;
-    V[vi]     = (mK * cmVxD + mKDR * (V[vi]     - cmVx) + h * fI[o])     * invD;
-    V[vi + 1] = (mK * cmVyD + mKDR * (V[vi + 1] - cmVy) + h * fI[o + 1]) * invD;
-    V[vi + 2] = (mK * cmVzD + mKDR * (V[vi + 2] - cmVz) + h * fI[o + 2]) * invD;
+    const h2k = h2 * kDiag[i];
+    const mImp = h2k > 0.22 * mi ? (0.78 * mi + h2k) : mi;
+    const invD = 1.0 / (mImp + h * cDiag[i]);
+    const mImpDR = mImp * dampRel;
+    V[vi]     = (mImp * cmVxD + mImpDR * (V[vi]     - cmVx) + h * (fI[o]     + fGrav[o]))     * invD;
+    V[vi + 1] = (mImp * cmVyD + mImpDR * (V[vi + 1] - cmVy) + h * (fI[o + 1] + fGrav[o + 1])) * invD;
+    V[vi + 2] = (mImp * cmVzD + mImpDR * (V[vi + 2] - cmVz) + h * (fI[o + 2] + fGrav[o + 2])) * invD;
   }
 
   // Stage C: Momentum-Conserving High-Frequency Velocity Laplacian
@@ -1591,12 +1650,13 @@ function patchStepTouchBraAndIntegrate(p, sizeScale, touch, braSupport, braGathe
   // Integrate mammary lobes + capsule/ribcage/lobe-lobe incompressibility
   for (let li = 0; li < 6; li++) {
     const ml = cLobeMass[li], o = li * 3;
-    const mKL = ml + h2 * kL[li];
-    const invD = 1.0 / (mKL + h * cL[li]);
-    const mKLDR = mKL * dampRel;
-    let vx = (mKL * cmVxD + mKLDR * (lvel[o]     - cmVx) + h * fL[o])     * invD;
-    let vy = (mKL * cmVyD + mKLDR * (lvel[o + 1] - cmVy) + h * fL[o + 1]) * invD;
-    let vz = (mKL * cmVzD + mKLDR * (lvel[o + 2] - cmVz) + h * fL[o + 2]) * invD;
+    const h2kL = h2 * kL[li];
+    const mImpL = h2kL > 0.22 * ml ? (0.78 * ml + h2kL) : ml;
+    const invD = 1.0 / (mImpL + h * cL[li]);
+    const mImpLDR = mImpL * dampRel;
+    let vx = (mImpL * cmVxD + mImpLDR * (lvel[o]     - cmVx) + h * (fL[o]     + fLGrav[o]))     * invD;
+    let vy = (mImpL * cmVyD + mImpLDR * (lvel[o + 1] - cmVy) + h * (fL[o + 1] + fLGrav[o + 1])) * invD;
+    let vz = (mImpL * cmVzD + mImpLDR * (lvel[o + 2] - cmVz) + h * (fL[o + 2] + fLGrav[o + 2])) * invD;
     const vm2 = vx * vx + vy * vy + vz * vz;
     if (vm2 > 9.0) { const s = 3.0 / Math.sqrt(vm2); vx *= s; vy *= s; vz *= s; }
     lvel[o] = vx; lvel[o + 1] = vy; lvel[o + 2] = vz;
@@ -1886,15 +1946,23 @@ function _unpierceEdgeVsTri(p0, p1, lp0, lp1, ia, ib, ic, la, lb, lc, fnx, fny, 
   const t = inv * (e2x * qx + e2y * qy + e2z * qz);
   if (t <= 0.001 || t >= 0.999) return 0;
 
-  // Exact piercing hit! Always withdraw the SHALLOWER endpoint (minimum-displacement un-crossing)
-  // with smooth barycentric feathering so grazing touches never trigger a binary sawtooth bounce.
+  // Exact piercing hit! For pinned chest-wall rim faces (la/lb/lc < 0), always push the inward (s < 0)
+  // endpoint outward (+N) so hanging lower-pole skin is never pulled behind the chest wall.
+  // For interior breast-vs-breast folds, always withdraw the shallowest endpoint back out of the face!
   const s0 = sx * fnx + sy * fny + sz * fnz;
   const s1 = (X[p1] - ax) * fnx + (X[p1 + 1] - ay) * fny + (X[p1 + 2] - az) * fnz;
   if (s0 * s1 >= 0) return 0;
   const a0 = Math.abs(s0), a1 = Math.abs(s1);
+  const triIsRim = (la < 0 || lb < 0 || lc < 0);
   let lTip, sTip, sign;
-  if (a0 <= a1) { lTip = lp0; sTip = a0; sign = s0 < 0 ? 1.0 : -1.0; }
-  else          { lTip = lp1; sTip = a1; sign = s1 < 0 ? 1.0 : -1.0; }
+  if (triIsRim) {
+    if (s0 < 0) { lTip = lp0; sTip = a0; sign = 1.0; }
+    else        { lTip = lp1; sTip = a1; sign = 1.0; }
+  } else if (a0 < a1) {
+    lTip = lp0; sTip = a0; sign = s0 >= 0 ? -1.0 : 1.0;
+  } else {
+    lTip = lp1; sTip = a1; sign = s1 >= 0 ? -1.0 : 1.0;
+  }
 
   const minB = Math.min(u, v, 1.0 - u - v, t, 1.0 - t);
   const fadeB = minB >= 0.04 ? 1.0 : smoothstep(0.001, 0.04, minB);
@@ -1918,7 +1986,7 @@ function _unpierceEdgeVsTri(p0, p1, lp0, lp1, ia, ib, ic, la, lb, lc, fnx, fny, 
   return clamp((sTip * 200.0 + 0.12) * fadeB, 0.02, 1.0);
 }
 
-function patchResolveSelfCollision(p, xPrev, forceTriCheck) {
+function patchResolveSelfCollision(p, xPrev, forceTriCheck, allowLaplacian = false) {
   const nIn = p.nIn, nFP = p.nFP, inner3 = p.inner3, wIn = p.wIn;
   const scOrder = p._scOrder, scAdj1 = p._scAdj1, scWords = p._scWords, scRestD0 = p._scRestD0;
   const scDX = p._scDX, scHit = p._scHit, contactFlag = p._contactFlag;
@@ -2045,15 +2113,18 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck) {
           sTmp = _unpierceEdgeVsTri(jc, ja, jlc, jla, ia, ib, ic, ila, ilb, ilc, inx, iny, inz, wIn, scDX, scHit); if (sTmp > pairSev) pairSev = sTmp;
         }
         if (pairSev > 0) {
-          if (!anyTri) { scTriMask.fill(0); scTriSev.fill(0); anyTri = true; }
-          if (pairSev > maxSev) maxSev = pairSev;
           anySelf = true;
-          if (ila >= 0) { scTriMask[ila] = 1; if (pairSev > scTriSev[ila]) scTriSev[ila] = pairSev; }
-          if (ilb >= 0) { scTriMask[ilb] = 1; if (pairSev > scTriSev[ilb]) scTriSev[ilb] = pairSev; }
-          if (ilc >= 0) { scTriMask[ilc] = 1; if (pairSev > scTriSev[ilc]) scTriSev[ilc] = pairSev; }
-          if (jla >= 0) { scTriMask[jla] = 1; if (pairSev > scTriSev[jla]) scTriSev[jla] = pairSev; }
-          if (jlb >= 0) { scTriMask[jlb] = 1; if (pairSev > scTriSev[jlb]) scTriSev[jlb] = pairSev; }
-          if (jlc >= 0) { scTriMask[jlc] = 1; if (pairSev > scTriSev[jlc]) scTriSev[jlc] = pairSev; }
+          const pairHasRim = (ila < 0 || ilb < 0 || ilc < 0 || jla < 0 || jlb < 0 || jlc < 0);
+          if (allowLaplacian || !pairHasRim) {
+            if (!anyTri) { scTriMask.fill(0); scTriSev.fill(0); anyTri = true; }
+            if (pairSev > maxSev) maxSev = pairSev;
+            if (ila >= 0) { scTriMask[ila] = 1; if (pairSev > scTriSev[ila]) scTriSev[ila] = pairSev; }
+            if (ilb >= 0) { scTriMask[ilb] = 1; if (pairSev > scTriSev[ilb]) scTriSev[ilb] = pairSev; }
+            if (ilc >= 0) { scTriMask[ilc] = 1; if (pairSev > scTriSev[ilc]) scTriSev[ilc] = pairSev; }
+            if (jla >= 0) { scTriMask[jla] = 1; if (pairSev > scTriSev[jla]) scTriSev[jla] = pairSev; }
+            if (jlb >= 0) { scTriMask[jlb] = 1; if (pairSev > scTriSev[jlb]) scTriSev[jlb] = pairSev; }
+            if (jlc >= 0) { scTriMask[jlc] = 1; if (pairSev > scTriSev[jlc]) scTriSev[jlc] = pairSev; }
+          }
         }
       }
     }
@@ -2082,8 +2153,8 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck) {
       }
     }
 
-    // Targeted 1-ring topological Laplacian unfolding scaled continuously by piercing severity
-    // (eliminates binary sawtooth chatter on grazing touches while still fully untangling deep folds!)
+    // Targeted 1-ring topological Laplacian unfolding (runs on all interior breast-vs-breast self-intersections
+    // and under external rigid obstacles, while skipping benign IMF drape vs pinned chest-wall rim triangles!)
     if (anyTri) {
       const lapAcc = p.bufDXf, lapDeg = p._scLapDeg;
       const nE = p.nE, eU3 = p.eU3, eV3 = p.eV3, eLu = p.eLu, eLv = p.eLv;
@@ -2181,7 +2252,7 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck) {
 }
 
 // --- Stage D: XPBD 2-pass Anti-Fold + Self-Collision + Volume + Strain Limiter + Contacts + Safe Velocity ---
-function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold, nActiveDegen, rod = null) {
+function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold, nActiveDegen, rod = null, hasTouch = false) {
   const nIn = p.nIn, inner3 = p.inner3, nFP = p.nFP;
   const fA3 = p.fA3, fB3 = p.fB3, fC3 = p.fC3, fLa3 = p.fLa3, fLb3 = p.fLb3, fLc3 = p.fLc3;
   const ox = p.G_base[0], oy = p.G_base[1], oz = p.G_base[2];
@@ -2218,7 +2289,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
   const sRnx = isSideObj ? squeezeX.rnx : 1, sRny = isSideObj ? squeezeX.rny : 0, sRnz = isSideObj ? squeezeX.rnz : 0;
   const sMu = isSideObj ? (squeezeX.mu || 0) : 0;
   const sRst = isSideObj ? squeezeX.rStep : null, sTst = isSideObj ? squeezeX.tStep : null;
-  const hasRigids = hasGlass || hasSqueeze || hasRod || armNearAny;
+  const hasRigids = hasGlass || hasSqueeze || hasRod || armNearAny || hasTouch;
   let hadFold = nActiveFold > 0 || !!p._hadFold;
 
   for (let vp = 0; vp < 2; vp++) {
@@ -2436,11 +2507,12 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
     }
 
     // 6) Intra-Patch Self-Collision + Post-Contact Anti-Fold & Strain Limiter + Final Obstacle Guard
+    const hasExtRigid = hasRod || hasGlass || hasSqueeze;
     if (vp === 0 && p._hadSelf) {
-      patchResolveSelfCollision(p, xPrev, true);
+      patchResolveSelfCollision(p, xPrev, true, hasExtRigid);
     }
     if (vp === 1) {
-      let postMoved = patchResolveSelfCollision(p, xPrev, hasRigids || hadFold || !!p._hadSelf);
+      let postMoved = patchResolveSelfCollision(p, xPrev, hasRigids || hadFold || !!p._hadSelf, hasExtRigid);
       if (postMoved || hasRigids || hadFold) {
         const f2 = patchEnforceAntiFold(p, 0.0036, xPrev);
         if (f2) { postMoved = true; hadFold = true; }
@@ -2454,13 +2526,13 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
           let clamped = false;
           if (hasGlass) {
             const dG = (X[vi] - gpx) * gnx + (X[vi + 1] - gpy) * gny + (X[vi + 2] - gpz) * gnz;
-            if (dG > 0) { X[vi] -= dG * gnx; X[vi + 1] -= dG * gny; X[vi + 2] -= dG * gnz; clamped = true; }
+            if (dG > 0) { const pG = dG < 0.006 ? dG : 0.006; X[vi] -= pG * gnx; X[vi + 1] -= pG * gny; X[vi + 2] -= pG * gnz; clamped = true; }
           }
           if (isSideObj && X[vi + 2] > 0.075) {
             const dSL = (X[vi] - sLx) * sLnx + (X[vi + 1] - sLy) * sLny + (X[vi + 2] - sLz) * sLnz;
-            if (dSL > 0) { X[vi] -= dSL * sLnx; X[vi + 1] -= dSL * sLny; X[vi + 2] -= dSL * sLnz; clamped = true; }
+            if (dSL > 0) { const pS = dSL < 0.006 ? dSL : 0.006; X[vi] -= pS * sLnx; X[vi + 1] -= pS * sLny; X[vi + 2] -= pS * sLnz; clamped = true; }
             const dSR = (X[vi] - sRx) * sRnx + (X[vi + 1] - sRy) * sRny + (X[vi + 2] - sRz) * sRnz;
-            if (dSR > 0) { X[vi] -= dSR * sRnx; X[vi + 1] -= dSR * sRny; X[vi + 2] -= dSR * sRnz; clamped = true; }
+            if (dSR > 0) { const pS = dSR < 0.006 ? dSR : 0.006; X[vi] -= pS * sRnx; X[vi + 1] -= pS * sRny; X[vi + 2] -= pS * sRnz; clamped = true; }
           }
           if (projectRibcage3D(X, vi, ribClear[i], null)) { contactFlag[i]++; clamped = true; }
           if (clamped) {
@@ -2508,14 +2580,14 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
   }
 }
 
-function stepPatchV14_4(p, cooperStretch, cooperCut, sizeScale, gVec, glassPlane, squeezeX, touch, h, damp, dampRel, braSupport, braGather, firmness = 1.0, braShAnc = null, rod = null) {
+function stepPatchV14_4(p, cooperStretch, cooperCut, sizeScale, gVec, glassPlane, squeezeX, touch, h, damp, dampRel, braSupport, braGather, firmness = 1.0, braShAnc = null, rod = null, frame = null) {
   syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness);
   const invH = 1.0 / h;
-  patchStepGravity(p, gVec, h);
+  patchStepGravity(p, gVec, frame);
   patchStepGlandCooperEdges(p, firmness, invH);
   const packed = patchStepSurfaceBendCurv(p, firmness);
   const armNearAny = patchStepTouchBraAndIntegrate(p, sizeScale, touch, braSupport, braGather, braShAnc, h, damp, dampRel, rod, invH);
-  patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, packed & 0xffff, packed >>> 16, rod);
+  patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, packed & 0xffff, packed >>> 16, rod, !!(touch && touch.active && touch.side === p.side));
 }
 
 

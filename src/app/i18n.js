@@ -1,6 +1,18 @@
 // UI localization. Auto follows the browser's preferred language list.
 // A manual override is local to this browser and does not reset simulation state.
 const UI_STRINGS = {
+  "density.title": {"ja": "脂肪密度（軽さ・重さ）", "en": "Fat density (light / heavy)"},
+  "density.amount": {"ja": "脂肪組織の密度", "en": "Adipose tissue density"},
+  "density.hint": {"ja": "人体脂肪の実測値は約920 kg/m³です。低いほど軽く小刻みに弾み、高いほど重力下垂と揺れの慣性・重みが増します。", "en": "Human adipose tissue has a typical measured density of about 920 kg/m³. Lower values produce lighter, quicker oscillations; higher values increase gravitational sag, inertia and weight."},
+  "density.light": {"ja": "軽め", "en": "Light"},
+  "density.normal": {"ja": "実測標準", "en": "Measured standard"},
+  "density.heavy": {"ja": "重め", "en": "Heavy"},
+  "gland.title": {"ja": "乳腺の重心分布（分散・先端集中）", "en": "Gland mass distribution (dispersed / tip-focused)"},
+  "gland.amount": {"ja": "乳腺の先端集中度", "en": "Gland tip concentration"},
+  "gland.hint": {"ja": "0%で胸壁寄りに広く分散（張り・小刻みな揺れ）、50%が標準、100%で乳頭・先端側へ強く集中（下垂と振り子揺れが増大）します。", "en": "0%: widely dispersed near the chest wall (firmer, smaller oscillations). 50%: standard. 100%: concentrated toward the nipple/tip (greater sag and pendular motion)."},
+  "gland.dispersed": {"ja": "分散", "en": "Dispersed"},
+  "gland.normal": {"ja": "標準", "en": "Standard"},
+  "gland.focused": {"ja": "先端集中", "en": "Tip-focused"},
   "hud.volume": {
     "ja": "体積",
     "en": "Volume"

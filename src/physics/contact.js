@@ -380,13 +380,30 @@ function resolveBreastContact(pL, pR, sizeScale, h, glassPlane = null, sideGlass
         const vi = inP[i];
         if (hasSG && X[vi + 2] > 0.075) {
           const dSL = (X[vi] - sideGlass.lx) * sideGlass.lnx + (X[vi + 1] - sideGlass.ly) * sideGlass.lny + (X[vi + 2] - sideGlass.lz) * sideGlass.lnz;
-          if (dSL > 0) { X[vi] -= dSL * sideGlass.lnx; X[vi + 1] -= dSL * sideGlass.lny; X[vi + 2] -= dSL * sideGlass.lnz; }
+          if (dSL > 0) { const pS = dSL < 0.006 ? dSL : 0.006; X[vi] -= pS * sideGlass.lnx; X[vi + 1] -= pS * sideGlass.lny; X[vi + 2] -= pS * sideGlass.lnz; }
           const dSR = (X[vi] - sideGlass.rx) * sideGlass.rnx + (X[vi + 1] - sideGlass.ry) * sideGlass.rny + (X[vi + 2] - sideGlass.rz) * sideGlass.rnz;
-          if (dSR > 0) { X[vi] -= dSR * sideGlass.rnx; X[vi + 1] -= dSR * sideGlass.rny; X[vi + 2] -= dSR * sideGlass.rnz; }
+          if (dSR > 0) { const pS = dSR < 0.006 ? dSR : 0.006; X[vi] -= pS * sideGlass.rnx; X[vi + 1] -= pS * sideGlass.rny; X[vi + 2] -= pS * sideGlass.rnz; }
         }
         if (glassPlane !== null) {
           const dG = (X[vi] - glassPlane.px) * glassPlane.nx + (X[vi + 1] - glassPlane.py) * glassPlane.ny + (X[vi + 2] - glassPlane.pz) * glassPlane.nz;
-          if (dG > 0) { X[vi] -= dG * glassPlane.nx; X[vi + 1] -= dG * glassPlane.ny; X[vi + 2] -= dG * glassPlane.nz; }
+          if (dG > 0) { const pG = dG < 0.006 ? dG : 0.006; X[vi] -= pG * glassPlane.nx; X[vi + 1] -= pG * glassPlane.ny; X[vi + 2] -= pG * glassPlane.nz; }
+        }
+        projectRibcage3D(X, vi, rcP[i], null);
+      }
+      if (patchEnforceAntiFold(pp, 0.0028, null)) pp._hadFold = true;
+      patchRescueSliverTriangles(pp, null);
+      patchLimitEdgeStrain(pp, 0.42, 0.0022);
+      for (let i = 0; i < pp.nIn; i++) {
+        const vi = inP[i];
+        if (hasSG && X[vi + 2] > 0.075) {
+          const dSL = (X[vi] - sideGlass.lx) * sideGlass.lnx + (X[vi + 1] - sideGlass.ly) * sideGlass.lny + (X[vi + 2] - sideGlass.lz) * sideGlass.lnz;
+          if (dSL > 0) { const pS = dSL < 0.006 ? dSL : 0.006; X[vi] -= pS * sideGlass.lnx; X[vi + 1] -= pS * sideGlass.lny; X[vi + 2] -= pS * sideGlass.lnz; }
+          const dSR = (X[vi] - sideGlass.rx) * sideGlass.rnx + (X[vi + 1] - sideGlass.ry) * sideGlass.rny + (X[vi + 2] - sideGlass.rz) * sideGlass.rnz;
+          if (dSR > 0) { const pS = dSR < 0.006 ? dSR : 0.006; X[vi] -= pS * sideGlass.rnx; X[vi + 1] -= pS * sideGlass.rny; X[vi + 2] -= pS * sideGlass.rnz; }
+        }
+        if (glassPlane !== null) {
+          const dG = (X[vi] - glassPlane.px) * glassPlane.nx + (X[vi + 1] - glassPlane.py) * glassPlane.ny + (X[vi + 2] - glassPlane.pz) * glassPlane.nz;
+          if (dG > 0) { const pG = dG < 0.006 ? dG : 0.006; X[vi] -= pG * glassPlane.nx; X[vi + 1] -= pG * glassPlane.ny; X[vi + 2] -= pG * glassPlane.nz; }
         }
         projectRibcage3D(X, vi, rcP[i], null);
       }

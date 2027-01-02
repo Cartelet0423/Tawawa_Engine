@@ -262,6 +262,20 @@ Adapted body mesh by HyeonE: CC BY 4.0. See docs/LICENSING.md.
       </div>
 
       <div>
+        <div class="sec-title" data-i18n="density.title">脂肪密度（軽さ・重さ）</div>
+        <div class="ctrl" style="margin-bottom:7px;">
+          <div class="ctrl-head"><span data-i18n="density.amount">脂肪組織の密度</span><span id="val-fat-density">920 kg/m³</span></div>
+          <input id="rng-fat-density" type="range" min="300" max="2000" step="10" value="920" />
+          <div class="sub-hint" data-i18n="density.hint">人体脂肪の実測値は約920 kg/m³です。低いほど軽く小刻みに弾み、高いほど重力下垂と揺れの慣性・重みが増します。</div>
+        </div>
+        <div class="row3">
+          <button class="btn sm" data-fat-density="500" data-i18n="density.light">軽め</button>
+          <button class="btn sm active" data-fat-density="920" data-i18n="density.normal">実測標準</button>
+          <button class="btn sm" data-fat-density="1500" data-i18n="density.heavy">重め</button>
+        </div>
+      </div>
+
+      <div>
         <div class="sec-title" data-i18n="firm.title">脂肪の硬さ（張り・柔らかさ）</div>
         <div class="ctrl" style="margin-bottom:7px;">
           <div class="ctrl-head"><span data-i18n="firm.amount">脂肪・組織の硬さ</span><span id="val-firmness">100%</span></div>
@@ -272,6 +286,20 @@ Adapted body mesh by HyeonE: CC BY 4.0. See docs/LICENSING.md.
           <button class="btn sm" data-firm="45" data-i18n="firm.soft">やわらか</button>
           <button class="btn sm active" data-firm="100" data-i18n="firm.normal">標準</button>
           <button class="btn sm" data-firm="170" data-i18n="firm.hard">ハリ強め</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-title" data-i18n="gland.title">乳腺の重心分布（分散・先端集中）</div>
+        <div class="ctrl" style="margin-bottom:7px;">
+          <div class="ctrl-head"><span data-i18n="gland.amount">乳腺の先端集中度</span><span id="val-gland-focus">50%</span></div>
+          <input id="rng-gland-focus" type="range" min="0" max="100" step="5" value="50" />
+          <div class="sub-hint" data-i18n="gland.hint">0%で胸壁寄りに広く分散（張り・小刻みな揺れ）、50%が標準、100%で乳頭・先端側へ強く集中（下垂と振り子揺れが増大）します。</div>
+        </div>
+        <div class="row3">
+          <button class="btn sm" data-gland="0" data-i18n="gland.dispersed">分散</button>
+          <button class="btn sm active" data-gland="50" data-i18n="gland.normal">標準</button>
+          <button class="btn sm" data-gland="100" data-i18n="gland.focused">先端集中</button>
         </div>
       </div>
 
@@ -456,6 +484,18 @@ Adapted body mesh by HyeonE: CC BY 4.0. See docs/LICENSING.md.
 // UI localization. Auto follows the browser's preferred language list.
 // A manual override is local to this browser and does not reset simulation state.
 const UI_STRINGS = {
+  "density.title": {"ja": "脂肪密度（軽さ・重さ）", "en": "Fat density (light / heavy)"},
+  "density.amount": {"ja": "脂肪組織の密度", "en": "Adipose tissue density"},
+  "density.hint": {"ja": "人体脂肪の実測値は約920 kg/m³です。低いほど軽く小刻みに弾み、高いほど重力下垂と揺れの慣性・重みが増します。", "en": "Human adipose tissue has a typical measured density of about 920 kg/m³. Lower values produce lighter, quicker oscillations; higher values increase gravitational sag, inertia and weight."},
+  "density.light": {"ja": "軽め", "en": "Light"},
+  "density.normal": {"ja": "実測標準", "en": "Measured standard"},
+  "density.heavy": {"ja": "重め", "en": "Heavy"},
+  "gland.title": {"ja": "乳腺の重心分布（分散・先端集中）", "en": "Gland mass distribution (dispersed / tip-focused)"},
+  "gland.amount": {"ja": "乳腺の先端集中度", "en": "Gland tip concentration"},
+  "gland.hint": {"ja": "0%で胸壁寄りに広く分散（張り・小刻みな揺れ）、50%が標準、100%で乳頭・先端側へ強く集中（下垂と振り子揺れが増大）します。", "en": "0%: widely dispersed near the chest wall (firmer, smaller oscillations). 50%: standard. 100%: concentrated toward the nipple/tip (greater sag and pendular motion)."},
+  "gland.dispersed": {"ja": "分散", "en": "Dispersed"},
+  "gland.normal": {"ja": "標準", "en": "Standard"},
+  "gland.focused": {"ja": "先端集中", "en": "Tip-focused"},
   "hud.volume": {
     "ja": "体積",
     "en": "Volume"
@@ -2368,7 +2408,11 @@ function initPatch(p) {
   for (let i = 0; i < nIn; i++) { sumM0 += massSkinArr[i]; sumMW0 += massSkinArr[i] * wIn[i]; }
   const invAvgW = sumMW0 > 1e-8 ? (sumM0 / sumMW0) : 1.0;
   const cMEffConst = new Float64Array(nIn);
-  return {
+
+  const lobes0Base = new Float64Array(lobes0);
+  const lobeMassBase = new Float64Array(p.lobe_mass);
+  const lobeRadiusBase = new Float64Array(p.lobe_radius);
+  const patchObj = {
     side: p.side, apexIdx: p.apex_idx, inner, inner3, nIn, g2l, F_patch,
     nFP, fA3, fB3, fC3, fLa, fLb, fLc, fLa3, fLb3, fLc3,
     nE, eU3, eV3, eLu, eLv, eLu3, eLv3, nInE, inEU3, inEV3, inELu, inELv, inELu3, inELv3,
@@ -2382,16 +2426,19 @@ function initPatch(p) {
     vol0: p.vol0, massSkin: massSkinArr, meanArea0, _invAvgW: invAvgW,
     G_base0: new Float64Array(p.G_base),
     G_base: new Float64Array(p.G_base),
-    lobes0Rest: new Float64Array(lobes0),
-    lobes0, lp: new Float64Array(lobes0), lvel: new Float64Array(6 * 3),
-    lobeMass: new Float64Array(p.lobe_mass), lobeRadius: new Float64Array(p.lobe_radius),
+    lobes0Base, lobeMassBase, lobeRadiusBase,
+    lobes0Rest: new Float64Array(lobes0Base),
+    lobes0, lp: new Float64Array(lobes0Base), lvel: new Float64Array(6 * 3),
+    lobeMass: new Float64Array(lobeMassBase), lobeRadius: new Float64Array(lobeRadiusBase),
     ductEdges: new Int32Array(p.duct_edges.flat()), L0_ducts: new Float64Array(p.L0_ducts),
     nl1: new Int32Array(p.nl1), nl2: new Int32Array(p.nl2),
+    L0_c1Base: new Float64Array(p.L0_c1), L0_c2Base: new Float64Array(p.L0_c2),
     L0_c1: new Float64Array(p.L0_c1), L0_c2: new Float64Array(p.L0_c2),
     cutOrder: new Float64Array(p.cut_order),
     wNipple, L0_nipple: new Float64Array(p.L0_nipple),
     H0_in: new Float64Array(p.H0_in), lastVol: p.vol0,
     bufGrav: new Float64Array(nIn * 3), bufAreaN: new Float64Array(nIn * 3),
+    bufFLGrav: new Float64Array(6 * 3),
     bufFI: new Float64Array(nIn * 3),
     bufKDiag: new Float64Array(nIn), bufCDiag: new Float64Array(nIn),
     bufFL: new Float64Array(6 * 3), bufKL: new Float64Array(6), bufCL: new Float64Array(6),
@@ -2414,8 +2461,9 @@ function initPatch(p) {
     _activeDegenT: new Int32Array(nFP),
     _cTriMinCr2: new Float64Array(nFP),
     _contactFlag: new Uint8Array(nIn),
-    // Per-parameter cached arrays (recomputed only when cooperStretch/cooperCut/sizeScale/firmness changes)
-    _pStretch: -1, _pCut: -1, _pSize: -1, _pFirm: -1,
+    // Per-parameter cached arrays (recomputed only when cooperStretch/cooperCut/sizeScale/firmness/glandFocus/rhoFat changes)
+    _pStretch: -1, _pCut: -1, _pSize: -1, _pFirm: -1, _pGlandFocus: -1, _pRhoFat: -1,
+    _glandFocus: 0.5, _rhoFat: 920.0, _cDeltaM: new Float64Array(nIn),
     _cAlive: new Float64Array(nIn), _cL1_0: new Float64Array(nIn), _cL1Rest: new Float64Array(nIn),
     _cL2Rest: new Float64Array(nIn), _cLmax: new Float64Array(nIn), _cGelF: new Float64Array(nIn),
     _cCurvMem: new Float64Array(nIn), _cH0eff: new Float64Array(nIn),
@@ -2430,6 +2478,96 @@ function initPatch(p) {
     _volTarget: p.vol0, _volTargetEff: p.vol0, _stFactor: 1, _sLin15: 1, _gammaPos: 0, _gammaConc: 0,
     _toeStrain: 0.34, _maxPocket: 0.05
   };
+  applyPatchGlandFocus(patchObj, 0.5, true);
+  return patchObj;
+}
+
+// Smooth 3-keyframe interpolation of mammary gland & parenchymal COM distribution:
+//   focus = 0.0 (widely dispersed near chest wall & peripheral quadrants, gland COM ~34% base->apex)
+//   focus = 0.5 (standard distal-core default matching pre-slider tuning, gland COM ~70% base->apex)
+//   focus = 1.0 (strongly tip-concentrated retro-areolar core, gland COM ~78% base->apex + distal mass shift)
+// Strictly conserves total gland & fat mass (RHO_GLAND / RHO_FAT) and balanced Cooper pre-tension.
+const _GLAND_RAD_SPREAD0 = [1.0, 1.32, 1.35, 1.05, 1.0, 1.22];
+const _GLAND_Z_FRAC0     = [0.68, 0.62, 0.60, 0.72, 0.62, 0.66];
+const _GLAND_MASS_W0     = [0.03, 0.22, 0.23, 0.20, 0.10, 0.22];
+const _GLAND_RAD_0       = [0.0085, 0.0155, 0.0150, 0.0150, 0.0140, 0.0148];
+
+const _GLAND_SHIFT_50    = [0.12, 0.22, 0.26, 0.26, 0.24, 0.26];
+const _GLAND_MASS_W50    = [0.30, 0.10, 0.11, 0.11, 0.27, 0.11];
+const _GLAND_RAD_50      = [0.0105, 0.0128, 0.0125, 0.0125, 0.0130, 0.0125];
+
+const _GLAND_SHIFT_100   = [0.24, 0.34, 0.38, 0.38, 0.35, 0.38];
+const _GLAND_MASS_W100   = [0.52, 0.035, 0.04, 0.04, 0.325, 0.04];
+const _GLAND_RAD_100     = [0.0095, 0.0110, 0.0108, 0.0108, 0.0115, 0.0108];
+
+function applyPatchGlandFocus(p, focus, snapLive = false) {
+  const f = clamp(focus, 0.0, 1.0);
+  p._glandFocus = f;
+  const ap3 = p.apexIdx * 3;
+  const apx = V0_REST[ap3], apy = V0_REST[ap3 + 1], apz = V0_REST[ap3 + 2];
+  const gbx = p.G_base0[0], gby = p.G_base0[1], gbz = p.G_base0[2];
+  const baseL = p.lobes0Base, restL = p.lobes0Rest, liveRestL = p.lobes0;
+  const baseM = p.lobeMassBase, outM = p.lobeMass, outR = p.lobeRadius;
+  let sumM = 0;
+  for (let li = 0; li < 6; li++) sumM += baseM[li];
+  for (let li = 0; li < 6; li++) {
+    const o = li * 3;
+    const oldRx = restL[o], oldRy = restL[o + 1], oldRz = restL[o + 2];
+    const bx = baseL[o], by = baseL[o + 1], bz = baseL[o + 2];
+    const p0x = gbx + (bx - gbx) * _GLAND_RAD_SPREAD0[li];
+    const p0y = gby + (by - gby) * _GLAND_RAD_SPREAD0[li];
+    const p0z = gbz + (bz - gbz) * _GLAND_Z_FRAC0[li];
+    const p5x = bx + (apx - bx) * _GLAND_SHIFT_50[li];
+    const p5y = by + (apy - by) * _GLAND_SHIFT_50[li];
+    const p5z = bz + (apz - bz) * _GLAND_SHIFT_50[li];
+    const p1x = bx + (apx - bx) * _GLAND_SHIFT_100[li];
+    const p1y = by + (apy - by) * _GLAND_SHIFT_100[li];
+    const p1z = bz + (apz - bz) * _GLAND_SHIFT_100[li];
+    let nx, ny, nz, mw, rv;
+    if (f <= 0.5) {
+      const u = f * 2.0;
+      nx = p0x + (p5x - p0x) * u; ny = p0y + (p5y - p0y) * u; nz = p0z + (p5z - p0z) * u;
+      mw = _GLAND_MASS_W0[li] + (_GLAND_MASS_W50[li] - _GLAND_MASS_W0[li]) * u;
+      rv = _GLAND_RAD_0[li]   + (_GLAND_RAD_50[li]   - _GLAND_RAD_0[li])   * u;
+    } else {
+      const u = (f - 0.5) * 2.0;
+      nx = p5x + (p1x - p5x) * u; ny = p5y + (p1y - p5y) * u; nz = p5z + (p1z - p5z) * u;
+      mw = _GLAND_MASS_W50[li] + (_GLAND_MASS_W100[li] - _GLAND_MASS_W50[li]) * u;
+      rv = _GLAND_RAD_50[li]   + (_GLAND_RAD_100[li]   - _GLAND_RAD_50[li])   * u;
+    }
+    restL[o] = nx; restL[o + 1] = ny; restL[o + 2] = nz;
+    // Preserve current arm/shoulder pose offset stored in (lobes0 - lobes0Rest)
+    liveRestL[o]     += (nx - oldRx);
+    liveRestL[o + 1] += (ny - oldRy);
+    liveRestL[o + 2] += (nz - oldRz);
+    if (snapLive) {
+      p.lp[o] = liveRestL[o]; p.lp[o + 1] = liveRestL[o + 1]; p.lp[o + 2] = liveRestL[o + 2];
+    }
+    outM[li] = sumM * mw;
+    outR[li] = rv;
+  }
+  const dE = p.ductEdges, L0d = p.L0_ducts;
+  for (let d = 0; d < dE.length; d += 2) {
+    const u3 = dE[d] * 3, v3 = dE[d + 1] * 3;
+    L0d[d >> 1] = Math.hypot(restL[u3] - restL[v3], restL[u3 + 1] - restL[v3 + 1], restL[u3 + 2] - restL[v3 + 2]);
+  }
+  const nIn = p.nIn, inner3 = p.inner3, nl1 = p.nl1, nl2 = p.nl2;
+  const L0c1 = p.L0_c1, L0c2 = p.L0_c2, wNip = p.wNipple, L0n = p.L0_nipple;
+  for (let i = 0; i < nIn; i++) {
+    const vi = inner3[i];
+    const l1 = nl1[i] * 3, l2 = nl2[i] * 3;
+    L0c1[i] = Math.hypot(V0_REST[vi] - restL[l1], V0_REST[vi + 1] - restL[l1 + 1], V0_REST[vi + 2] - restL[l1 + 2]);
+    L0c2[i] = Math.hypot(V0_REST[vi] - restL[l2], V0_REST[vi + 1] - restL[l2 + 1], V0_REST[vi + 2] - restL[l2 + 2]);
+    if (wNip[i] > 1e-4) {
+      L0n[i] = Math.hypot(V0_REST[vi] - restL[0], V0_REST[vi + 1] - restL[1], V0_REST[vi + 2] - restL[2]);
+    }
+  }
+  p._pGlandFocus = -1; // force syncPatchParams refresh on next substep without resetting _volTargetEff
+}
+
+function applyPatchFatDensity(p, rhoFat) {
+  p._rhoFat = clamp(rhoFat, 300.0, 2000.0);
+  p._pRhoFat = -1; // force syncPatchParams refresh on next substep without resetting _volTargetEff
 }
 
 const patchL = initPatch(META.patchL);
@@ -2445,7 +2583,7 @@ function createAnatomyVisual(patch) {
   const matSinus = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.35, emissive: 0x423005 });
   for (let li = 0; li < 6; li++) {
     const m = new THREE.Mesh(
-      new THREE.SphereGeometry(patch.lobeRadius[li] * (li === 0 ? 0.55 : 0.78), 16, 12),
+      new THREE.SphereGeometry(patch.lobeRadiusBase[li] * (li === 0 ? 0.55 : 0.78), 16, 12),
       li === 0 ? matSinus : matLobe
     );
     anatomyGroup.add(m);
@@ -2502,7 +2640,8 @@ function updateAnatomyVisual(patch, vis, stretch, cut, sizeScale) {
   const lp = patch.lp;
   for (let li = 0; li < 6; li++) {
     vis.lobeMeshes[li].position.set(lp[li*3], lp[li*3+1], lp[li*3+2]);
-    vis.lobeMeshes[li].scale.setScalar(sG);
+    const massVis = Math.cbrt(patch.lobeMass[li] / Math.max(1e-6, patch.lobeMassBase[li]));
+    vis.lobeMeshes[li].scale.setScalar(sG * massVis);
   }
   const dp = vis.ductGeo.attributes.position.array;
   const ai = patch.apexIdx * 3;
@@ -3568,13 +3707,19 @@ function projectArmCapsules(arr, o, margin, wFactor, refX, refY, refZ, velArr) {
   return hit;
 }
 
+// Realistic human breast tissue densities (kg/m^3): adipose fat ~920, fibroglandular mammary tissue ~1040
+const RHO_FAT = 920.0;
+const RHO_GLAND = 1040.0;
+
 function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0) {
-  if (p._pStretch === cooperStretch && p._pCut === cooperCut && p._pSize === sizeScale && p._pFirm === firmness) return;
+  if (p._pStretch === cooperStretch && p._pCut === cooperCut && p._pSize === sizeScale && p._pFirm === firmness && p._pGlandFocus === p._glandFocus && p._pRhoFat === p._rhoFat) return;
   const firstInit = p._pSize < 0;
   p._pStretch = cooperStretch;
   p._pCut = cooperCut;
   p._pSize = sizeScale;
   p._pFirm = firmness;
+  p._pGlandFocus = p._glandFocus;
+  p._pRhoFat = p._rhoFat;
 
   const sLin = Math.cbrt(sizeScale);
   const isSmall = sizeScale < 1.0;
@@ -3583,11 +3728,9 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   const sGland = isSmall ? sLin : Math.pow(sizeScale, 0.25);
   p._sLin = sLin;
   p._sGland = sGland;
-  p._sGland3 = Math.max(0.10, sizeScale);
   p._sNipDuct = isSmall ? Math.pow(sizeScale, 0.24) : sLin;
-  // Hydrostatic force (rho * g*h * dA) already scales naturally as L * L^2 = sizeScale; do not double-scale for large sizes
+  // Hydrostatic force (rho * g*h * dA) already scales naturally as L * L^2 = sizeScale; suppress open-cone rim artifact only when small
   p._hydroScale = isSmall ? Math.pow(sizeScale, 1.4) : 1.0;
-  p._gravScale = isSmall ? (0.42 + 0.58 * sizeScale) : 1.0;
   p._cCollarMul = 1.0 - 0.45 * cooperCut;
   p._volTarget = Math.max(p.vol0 * 0.10, p.vol0 + (sizeScale - 1.0) * BREAST_BASE_VOL);
   if (firstInit) p._volTargetEff = p._volTarget;
@@ -3604,7 +3747,7 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   p._maxPocket = (0.060 + 0.120 * Math.max(cooperCut, 0.6 * cooperStretch)) * sLin;
 
   const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn, wIn15 = p.wIn15, massSkin = p.massSkin, cutOrder = p.cutOrder;
-  const L0_c1 = p.L0_c1, L0_c2 = p.L0_c2, H0_in = p.H0_in;
+  const L0_c1 = p.L0_c1, L0_c2 = p.L0_c2, L0_c1Base = p.L0_c1Base, L0_c2Base = p.L0_c2Base, H0_in = p.H0_in;
   const cAlive = p._cAlive, cL1_0 = p._cL1_0, cL1Rest = p._cL1Rest, cL2Rest = p._cL2Rest;
   const cLmax = p._cLmax, cGelF = p._cGelF, cCurvMem = p._cCurvMem, cH0eff = p._cH0eff;
   const cInvMGrav = p._cInvMGrav, cMEff = p._cMEffConst;
@@ -3621,29 +3764,70 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
     const alive = clamp(1.0 - (cooperCut - thr) / 0.22, 0, 1);
     cAlive[i] = alive;
     const l10 = L0_c1[i] * sLoc;
+    const l20 = L0_c2[i] * sLoc;
+    const l1Base = L0_c1Base[i] * sLoc;
+    const l2Base = L0_c2Base[i] * sLoc;
     // Smoothly shorten Cooper's ligaments when firmness > 1.0 (stronger in upper pole), staying in equilibrium with adipose gel
     const upperW = smoothstep(-0.025, 0.055, V0[inner3[i] + 1]);
     const firmLenMul = clamp(1.0 - fHi * (0.030 + 0.080 * upperW), 0.86, 1.0);
     cL1_0[i] = l10 * (0.45 + 0.55 * firmLenMul);
-    cL1Rest[i] = l10 * stMul1 * firmLenMul;
-    cL2Rest[i] = L0_c2[i] * sLoc * stMul2 * firmLenMul;
+    // Keep baseline pre-tension balanced relative to L0_c1Base/L0_c2Base so shifting gland COM distally never creates artificial rearward pull
+    cL1Rest[i] = Math.max(l10 * 0.55, (l10 + (stMul1 - 1.0) * l1Base) * firmLenMul);
+    cL2Rest[i] = Math.max(l20 * 0.55, (l20 + (stMul2 - 1.0) * l2Base) * firmLenMul);
     // Keep internal lobes contained inside the skin pouch even when Cooper's ligaments are cut (pure internal skin<->lobe tether transfers full lobe weight to skin)
     cLmax[i] = l10 * (1.50 + 0.55 * (1.0 - alive) + 0.35 * cooperStretch);
     cGelF[i] = (0.22 + 0.78 * alive * stGel) * firmness;
     cCurvMem[i] = 0.55 * (0.28 + 0.72 * alive * stGel);
     cH0eff[i] = isSmall ? (H0_in[i] * sLin) : (H0_in[i] / Math.pow(sLin, 0.22));
-    // True adipose mass conservation: total patch mass scales strictly linearly with volume (sizeScale)
-    const mScale = Math.max(0.10, isSmall ? (1.0 + (sizeScale - 1.0) * wi) : (1.0 + (sizeScale - 1.0) * wi * invAvgW));
-    const mi = massSkin[i] * mScale;
-    cInvMGrav[i] = 1.0 / (mi * 1.35);
+    // Relative spatial mass profile (normalized below to exact real adipose mass = RHO_FAT * volFat)
+    const mW = isSmall ? (0.35 + 0.65 * wi) : (1.0 + (sizeScale - 1.0) * wi * invAvgW);
+    cMEff[i] = massSkin[i] * mW;
+  }
+
+  // Exact tissue mass conservation across all sizes (0.10x - 3.20x):
+  //   30% fibroglandular (1040 kg/m^3, scaling sublinearly for >1.0x) + adipose fat (920 kg/m^3)
+  const clampedScale = Math.max(0.10, sizeScale);
+  const volReal = BREAST_BASE_VOL * clampedScale;
+  const volGland = 0.30 * BREAST_BASE_VOL * (isSmall ? clampedScale : Math.pow(sizeScale, 0.55));
+  const volFat = Math.max(volReal * 0.15, volReal - volGland);
+  const targetFatMass = p._rhoFat * volFat;
+  const targetGlandMass = RHO_GLAND * volGland;
+
+  // Normalize open-cone body gravity to true adipose volume fraction (removes constant chest-wall cone offset vol0 - BREAST_BASE_VOL)
+  const baseFatConeFrac = (0.70 * BREAST_BASE_VOL) / Math.max(1e-6, p.vol0);
+  const curFatConeFrac = volFat / Math.max(1e-6, p._volTarget);
+  const coneRatio = curFatConeFrac / baseFatConeFrac;
+  p._gravScale = isSmall ? Math.sqrt(coneRatio) : Math.pow(coneRatio, 0.30);
+
+  // Strictly mass-conserving proximal/distal parenchymal redistribution centered at glandFocus = 0.5 (zero shift at standard 50%)
+  const gBias = (p._glandFocus - 0.5) * 2.0; // -1 (dispersed) .. 0 (standard) .. +1 (tip-concentrated)
+  const kBias = gBias >= 0 ? (1.15 * gBias) : (1.25 * gBias);
+  let sumSkinBase = 0, sumSkinFocus = 0, sumLobeRaw = 0;
+  for (let i = 0; i < nIn; i++) {
+    sumSkinBase += cMEff[i];
+    sumSkinFocus += cMEff[i] * Math.exp(kBias * (wIn[i] - 0.5));
+  }
+  for (let li = 0; li < 6; li++) sumLobeRaw += p.lobeMass[li];
+  const skinNormBase = targetFatMass / Math.max(1e-6, sumSkinBase);
+  const skinNormFocus = targetFatMass / Math.max(1e-6, sumSkinFocus);
+  const lobeNorm = targetGlandMass / Math.max(1e-6, sumLobeRaw);
+  p._sGland3 = lobeNorm;
+  const cDeltaM = p._cDeltaM;
+
+  for (let i = 0; i < nIn; i++) {
+    const wi = wIn[i];
+    const miBase = cMEff[i] * skinNormBase;
+    const mi = cMEff[i] * Math.exp(kBias * (wi - 0.5)) * skinNormFocus;
+    cDeltaM[i] = mi - miBase; // exact zero-sum deltaM for gravitational equivalence in patchStepGravity
     cMEff[i] = mi;
+    cInvMGrav[i] = 1.0 / (mi * 1.35);
     const invMi = 1.0 / mi;
     cInvMEff[i] = invMi;
     cInvMVol[i] = wIn15[i] * invMi;
     cInvMContact[i] = wi * invMi;
   }
   for (let li = 0; li < 6; li++) {
-    p._cLobeMass[li] = p.lobeMass[li] * p._sGland3;
+    p._cLobeMass[li] = p.lobeMass[li] * lobeNorm;
     p._cLobeRad[li] = p.lobeRadius[li] * sGland;
   }
   const nE = p.nE, wEdge = p.wEdge, L0 = p.L0;
@@ -3701,13 +3885,15 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   }
 }
 
-// --- Stage A: Exact 1G Volume-Weighted Gravity + Volume-Averaged Hydrostatic Teardrop Pressure ---
-function patchStepGravity(p, gVec, h) {
+// --- Stage A: Exact 1G Volume-Weighted Gravity + Hydrostatic Teardrop Pressure + Exact Non-Inertial Forces ---
+// Stored as true forces in p.bufGrav / p.bufFLGrav (never pre-added to V before implicit integration,
+// so static & dynamic equilibrium F_elastic + F_grav + m*a_inert = 0 holds identically at any stiffness!)
+function patchStepGravity(p, gVec, frame = null) {
   const nFP = p.nFP, fA3 = p.fA3, fB3 = p.fB3, fC3 = p.fC3;
   const fLa3 = p.fLa3, fLb3 = p.fLb3, fLc3 = p.fLc3;
   const ox = p.G_base[0], oy = p.G_base[1], oz = p.G_base[2];
   const gxV = gVec[0], gyV = gVec[1], gzV = gVec[2];
-  const rhoFat = 740.0;
+  const rhoFat = p._rhoFat;
   const hydroCoeff = (rhoFat * p._hydroScale) / 6.0;
   const gravCoeff = 0.25 * (rhoFat * p._gravScale);
   const fGrav = p.bufGrav; fGrav.fill(0);
@@ -3745,20 +3931,23 @@ function patchStepGravity(p, gVec, h) {
     }
   }
   const gDotMeanCoeff = hydroCoeff * (gDotSum / Math.max(1e-8, vCurrLocal));
-  const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn, cInvMGrav = p._cInvMGrav;
+  const nIn = p.nIn, wIn = p.wIn, cDeltaM = p._cDeltaM, inv135 = 1.0 / 1.35;
   for (let i = 0; i < nIn; i++) {
-    const vi = inner3[i], o = i * 3;
-    const sc = h * wIn[i] * cInvMGrav[i];
-    V[vi]     += (fGrav[o]     - gDotMeanCoeff * areaN[o])     * sc;
-    V[vi + 1] += (fGrav[o + 1] - gDotMeanCoeff * areaN[o + 1]) * sc;
-    V[vi + 2] += (fGrav[o + 2] - gDotMeanCoeff * areaN[o + 2]) * sc;
+    const o = i * 3;
+    const scF = wIn[i] * inv135;
+    const dm = cDeltaM[i];
+    fGrav[o]     = (fGrav[o]     - gDotMeanCoeff * areaN[o])     * scF + dm * gxV;
+    fGrav[o + 1] = (fGrav[o + 1] - gDotMeanCoeff * areaN[o + 1]) * scF + dm * gyV;
+    fGrav[o + 2] = (fGrav[o + 2] - gDotMeanCoeff * areaN[o + 2]) * scF + dm * gzV;
   }
-  const lvel = p.lvel;
-  const hgX = h * p._gravScale * gxV, hgY = h * p._gravScale * gyV, hgZ = h * p._gravScale * gzV;
+  // Mammary gland lobes carry exact physical mass (RHO_GLAND * volGland) and always experience true 1G gravity
+  const fLGrav = p.bufFLGrav, cLobeMass = p._cLobeMass;
   for (let li = 0; li < 6; li++) {
-    const o = li * 3;
-    lvel[o] += hgX; lvel[o + 1] += hgY; lvel[o + 2] += hgZ;
+    const o = li * 3, ml = cLobeMass[li];
+    fLGrav[o] = ml * gxV; fLGrav[o + 1] = ml * gyV; fLGrav[o + 2] = ml * gzV;
   }
+  // Exact per-vertex non-inertial coordinate transform forces: m_i * (a_inert - alpha_B x r_i - omega_B x (omega_B x r_i) - 2*omega_B x v_i)
+  if (frame !== null) applyExactFrameInertia(p, frame);
 }
 
 // --- Stage B1-B3: Mammary Gland Tree, Cooper's Ligaments, Adipose Gel, Collar & Skin Membrane Edges ---
@@ -4066,9 +4255,13 @@ function patchStepTouchBraAndIntegrate(p, sizeScale, touch, braSupport, braGathe
       if (wt > 1e-4) {
         const vi = inner3[i], o = i * 3;
         const kT = kTouchBase * wt;
-        fI[o]     += kT * (tx + toff[o]     - X[vi]);
-        fI[o + 1] += kT * (ty + toff[o + 1] - X[vi + 1]);
-        fI[o + 2] += kT * (tz + toff[o + 2] - X[vi + 2]);
+        let tdx = tx + toff[o] - X[vi], tdy = ty + toff[o + 1] - X[vi + 1], tdz = tz + toff[o + 2] - X[vi + 2];
+        const tdLen = Math.sqrt(tdx * tdx + tdy * tdy + tdz * tdz);
+        const tdCap = 0.065 * p._sLin;
+        if (tdLen > tdCap) { const sc = (tdCap * Math.tanh(tdLen / tdCap)) / tdLen; tdx *= sc; tdy *= sc; tdz *= sc; }
+        fI[o]     += kT * tdx;
+        fI[o + 1] += kT * tdy;
+        fI[o + 2] += kT * tdz;
         kDiag[i]  += kT;
         cDiag[i]  += cTouchBase * wt;
       }
@@ -4223,17 +4416,22 @@ function patchStepTouchBraAndIntegrate(p, sizeScale, touch, braSupport, braGathe
   const cmVxD = cmVx * damp, cmVyD = cmVy * damp, cmVzD = cmVz * damp;
   const h2 = h * h;
 
-  // COM-split unconditionally stable symplectic velocity update (zero artificial relative-velocity damping!)
+  // COM-split thresholded symplectic velocity update:
+  //   - Exact static/dynamic equilibrium (F_elastic + F_grav + m*a_inert = 0) at ANY stiffness kDiag
+  //   - Zero artificial relative-velocity damping (mImp/mImp = 1.0) while unconditionally stable (h^2*k/mImp < 1 < 4)
+  //   - Exact mass mi below ~54 Hz (h^2*k <= 0.22*m) with zero COM drag
+  const fGrav = p.bufGrav, fLGrav = p.bufFLGrav;
   const xPrev = p.bufXPrev;
   for (let i = 0; i < nIn; i++) {
     const vi = inner3[i], o = i * 3, mi = mEff[i];
     xPrev[o] = X[vi]; xPrev[o + 1] = X[vi + 1]; xPrev[o + 2] = X[vi + 2];
-    const mK = mi + h2 * kDiag[i];
-    const invD = 1.0 / (mK + h * cDiag[i]);
-    const mKDR = mK * dampRel;
-    V[vi]     = (mK * cmVxD + mKDR * (V[vi]     - cmVx) + h * fI[o])     * invD;
-    V[vi + 1] = (mK * cmVyD + mKDR * (V[vi + 1] - cmVy) + h * fI[o + 1]) * invD;
-    V[vi + 2] = (mK * cmVzD + mKDR * (V[vi + 2] - cmVz) + h * fI[o + 2]) * invD;
+    const h2k = h2 * kDiag[i];
+    const mImp = h2k > 0.22 * mi ? (0.78 * mi + h2k) : mi;
+    const invD = 1.0 / (mImp + h * cDiag[i]);
+    const mImpDR = mImp * dampRel;
+    V[vi]     = (mImp * cmVxD + mImpDR * (V[vi]     - cmVx) + h * (fI[o]     + fGrav[o]))     * invD;
+    V[vi + 1] = (mImp * cmVyD + mImpDR * (V[vi + 1] - cmVy) + h * (fI[o + 1] + fGrav[o + 1])) * invD;
+    V[vi + 2] = (mImp * cmVzD + mImpDR * (V[vi + 2] - cmVz) + h * (fI[o + 2] + fGrav[o + 2])) * invD;
   }
 
   // Stage C: Momentum-Conserving High-Frequency Velocity Laplacian
@@ -4265,12 +4463,13 @@ function patchStepTouchBraAndIntegrate(p, sizeScale, touch, braSupport, braGathe
   // Integrate mammary lobes + capsule/ribcage/lobe-lobe incompressibility
   for (let li = 0; li < 6; li++) {
     const ml = cLobeMass[li], o = li * 3;
-    const mKL = ml + h2 * kL[li];
-    const invD = 1.0 / (mKL + h * cL[li]);
-    const mKLDR = mKL * dampRel;
-    let vx = (mKL * cmVxD + mKLDR * (lvel[o]     - cmVx) + h * fL[o])     * invD;
-    let vy = (mKL * cmVyD + mKLDR * (lvel[o + 1] - cmVy) + h * fL[o + 1]) * invD;
-    let vz = (mKL * cmVzD + mKLDR * (lvel[o + 2] - cmVz) + h * fL[o + 2]) * invD;
+    const h2kL = h2 * kL[li];
+    const mImpL = h2kL > 0.22 * ml ? (0.78 * ml + h2kL) : ml;
+    const invD = 1.0 / (mImpL + h * cL[li]);
+    const mImpLDR = mImpL * dampRel;
+    let vx = (mImpL * cmVxD + mImpLDR * (lvel[o]     - cmVx) + h * (fL[o]     + fLGrav[o]))     * invD;
+    let vy = (mImpL * cmVyD + mImpLDR * (lvel[o + 1] - cmVy) + h * (fL[o + 1] + fLGrav[o + 1])) * invD;
+    let vz = (mImpL * cmVzD + mImpLDR * (lvel[o + 2] - cmVz) + h * (fL[o + 2] + fLGrav[o + 2])) * invD;
     const vm2 = vx * vx + vy * vy + vz * vz;
     if (vm2 > 9.0) { const s = 3.0 / Math.sqrt(vm2); vx *= s; vy *= s; vz *= s; }
     lvel[o] = vx; lvel[o + 1] = vy; lvel[o + 2] = vz;
@@ -4560,15 +4759,23 @@ function _unpierceEdgeVsTri(p0, p1, lp0, lp1, ia, ib, ic, la, lb, lc, fnx, fny, 
   const t = inv * (e2x * qx + e2y * qy + e2z * qz);
   if (t <= 0.001 || t >= 0.999) return 0;
 
-  // Exact piercing hit! Always withdraw the SHALLOWER endpoint (minimum-displacement un-crossing)
-  // with smooth barycentric feathering so grazing touches never trigger a binary sawtooth bounce.
+  // Exact piercing hit! For pinned chest-wall rim faces (la/lb/lc < 0), always push the inward (s < 0)
+  // endpoint outward (+N) so hanging lower-pole skin is never pulled behind the chest wall.
+  // For interior breast-vs-breast folds, always withdraw the shallowest endpoint back out of the face!
   const s0 = sx * fnx + sy * fny + sz * fnz;
   const s1 = (X[p1] - ax) * fnx + (X[p1 + 1] - ay) * fny + (X[p1 + 2] - az) * fnz;
   if (s0 * s1 >= 0) return 0;
   const a0 = Math.abs(s0), a1 = Math.abs(s1);
+  const triIsRim = (la < 0 || lb < 0 || lc < 0);
   let lTip, sTip, sign;
-  if (a0 <= a1) { lTip = lp0; sTip = a0; sign = s0 < 0 ? 1.0 : -1.0; }
-  else          { lTip = lp1; sTip = a1; sign = s1 < 0 ? 1.0 : -1.0; }
+  if (triIsRim) {
+    if (s0 < 0) { lTip = lp0; sTip = a0; sign = 1.0; }
+    else        { lTip = lp1; sTip = a1; sign = 1.0; }
+  } else if (a0 < a1) {
+    lTip = lp0; sTip = a0; sign = s0 >= 0 ? -1.0 : 1.0;
+  } else {
+    lTip = lp1; sTip = a1; sign = s1 >= 0 ? -1.0 : 1.0;
+  }
 
   const minB = Math.min(u, v, 1.0 - u - v, t, 1.0 - t);
   const fadeB = minB >= 0.04 ? 1.0 : smoothstep(0.001, 0.04, minB);
@@ -4592,7 +4799,7 @@ function _unpierceEdgeVsTri(p0, p1, lp0, lp1, ia, ib, ic, la, lb, lc, fnx, fny, 
   return clamp((sTip * 200.0 + 0.12) * fadeB, 0.02, 1.0);
 }
 
-function patchResolveSelfCollision(p, xPrev, forceTriCheck) {
+function patchResolveSelfCollision(p, xPrev, forceTriCheck, allowLaplacian = false) {
   const nIn = p.nIn, nFP = p.nFP, inner3 = p.inner3, wIn = p.wIn;
   const scOrder = p._scOrder, scAdj1 = p._scAdj1, scWords = p._scWords, scRestD0 = p._scRestD0;
   const scDX = p._scDX, scHit = p._scHit, contactFlag = p._contactFlag;
@@ -4719,15 +4926,18 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck) {
           sTmp = _unpierceEdgeVsTri(jc, ja, jlc, jla, ia, ib, ic, ila, ilb, ilc, inx, iny, inz, wIn, scDX, scHit); if (sTmp > pairSev) pairSev = sTmp;
         }
         if (pairSev > 0) {
-          if (!anyTri) { scTriMask.fill(0); scTriSev.fill(0); anyTri = true; }
-          if (pairSev > maxSev) maxSev = pairSev;
           anySelf = true;
-          if (ila >= 0) { scTriMask[ila] = 1; if (pairSev > scTriSev[ila]) scTriSev[ila] = pairSev; }
-          if (ilb >= 0) { scTriMask[ilb] = 1; if (pairSev > scTriSev[ilb]) scTriSev[ilb] = pairSev; }
-          if (ilc >= 0) { scTriMask[ilc] = 1; if (pairSev > scTriSev[ilc]) scTriSev[ilc] = pairSev; }
-          if (jla >= 0) { scTriMask[jla] = 1; if (pairSev > scTriSev[jla]) scTriSev[jla] = pairSev; }
-          if (jlb >= 0) { scTriMask[jlb] = 1; if (pairSev > scTriSev[jlb]) scTriSev[jlb] = pairSev; }
-          if (jlc >= 0) { scTriMask[jlc] = 1; if (pairSev > scTriSev[jlc]) scTriSev[jlc] = pairSev; }
+          const pairHasRim = (ila < 0 || ilb < 0 || ilc < 0 || jla < 0 || jlb < 0 || jlc < 0);
+          if (allowLaplacian || !pairHasRim) {
+            if (!anyTri) { scTriMask.fill(0); scTriSev.fill(0); anyTri = true; }
+            if (pairSev > maxSev) maxSev = pairSev;
+            if (ila >= 0) { scTriMask[ila] = 1; if (pairSev > scTriSev[ila]) scTriSev[ila] = pairSev; }
+            if (ilb >= 0) { scTriMask[ilb] = 1; if (pairSev > scTriSev[ilb]) scTriSev[ilb] = pairSev; }
+            if (ilc >= 0) { scTriMask[ilc] = 1; if (pairSev > scTriSev[ilc]) scTriSev[ilc] = pairSev; }
+            if (jla >= 0) { scTriMask[jla] = 1; if (pairSev > scTriSev[jla]) scTriSev[jla] = pairSev; }
+            if (jlb >= 0) { scTriMask[jlb] = 1; if (pairSev > scTriSev[jlb]) scTriSev[jlb] = pairSev; }
+            if (jlc >= 0) { scTriMask[jlc] = 1; if (pairSev > scTriSev[jlc]) scTriSev[jlc] = pairSev; }
+          }
         }
       }
     }
@@ -4756,8 +4966,8 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck) {
       }
     }
 
-    // Targeted 1-ring topological Laplacian unfolding scaled continuously by piercing severity
-    // (eliminates binary sawtooth chatter on grazing touches while still fully untangling deep folds!)
+    // Targeted 1-ring topological Laplacian unfolding (runs on all interior breast-vs-breast self-intersections
+    // and under external rigid obstacles, while skipping benign IMF drape vs pinned chest-wall rim triangles!)
     if (anyTri) {
       const lapAcc = p.bufDXf, lapDeg = p._scLapDeg;
       const nE = p.nE, eU3 = p.eU3, eV3 = p.eV3, eLu = p.eLu, eLv = p.eLv;
@@ -4855,7 +5065,7 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck) {
 }
 
 // --- Stage D: XPBD 2-pass Anti-Fold + Self-Collision + Volume + Strain Limiter + Contacts + Safe Velocity ---
-function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold, nActiveDegen, rod = null) {
+function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold, nActiveDegen, rod = null, hasTouch = false) {
   const nIn = p.nIn, inner3 = p.inner3, nFP = p.nFP;
   const fA3 = p.fA3, fB3 = p.fB3, fC3 = p.fC3, fLa3 = p.fLa3, fLb3 = p.fLb3, fLc3 = p.fLc3;
   const ox = p.G_base[0], oy = p.G_base[1], oz = p.G_base[2];
@@ -4892,7 +5102,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
   const sRnx = isSideObj ? squeezeX.rnx : 1, sRny = isSideObj ? squeezeX.rny : 0, sRnz = isSideObj ? squeezeX.rnz : 0;
   const sMu = isSideObj ? (squeezeX.mu || 0) : 0;
   const sRst = isSideObj ? squeezeX.rStep : null, sTst = isSideObj ? squeezeX.tStep : null;
-  const hasRigids = hasGlass || hasSqueeze || hasRod || armNearAny;
+  const hasRigids = hasGlass || hasSqueeze || hasRod || armNearAny || hasTouch;
   let hadFold = nActiveFold > 0 || !!p._hadFold;
 
   for (let vp = 0; vp < 2; vp++) {
@@ -5110,11 +5320,12 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
     }
 
     // 6) Intra-Patch Self-Collision + Post-Contact Anti-Fold & Strain Limiter + Final Obstacle Guard
+    const hasExtRigid = hasRod || hasGlass || hasSqueeze;
     if (vp === 0 && p._hadSelf) {
-      patchResolveSelfCollision(p, xPrev, true);
+      patchResolveSelfCollision(p, xPrev, true, hasExtRigid);
     }
     if (vp === 1) {
-      let postMoved = patchResolveSelfCollision(p, xPrev, hasRigids || hadFold || !!p._hadSelf);
+      let postMoved = patchResolveSelfCollision(p, xPrev, hasRigids || hadFold || !!p._hadSelf, hasExtRigid);
       if (postMoved || hasRigids || hadFold) {
         const f2 = patchEnforceAntiFold(p, 0.0036, xPrev);
         if (f2) { postMoved = true; hadFold = true; }
@@ -5128,13 +5339,13 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
           let clamped = false;
           if (hasGlass) {
             const dG = (X[vi] - gpx) * gnx + (X[vi + 1] - gpy) * gny + (X[vi + 2] - gpz) * gnz;
-            if (dG > 0) { X[vi] -= dG * gnx; X[vi + 1] -= dG * gny; X[vi + 2] -= dG * gnz; clamped = true; }
+            if (dG > 0) { const pG = dG < 0.006 ? dG : 0.006; X[vi] -= pG * gnx; X[vi + 1] -= pG * gny; X[vi + 2] -= pG * gnz; clamped = true; }
           }
           if (isSideObj && X[vi + 2] > 0.075) {
             const dSL = (X[vi] - sLx) * sLnx + (X[vi + 1] - sLy) * sLny + (X[vi + 2] - sLz) * sLnz;
-            if (dSL > 0) { X[vi] -= dSL * sLnx; X[vi + 1] -= dSL * sLny; X[vi + 2] -= dSL * sLnz; clamped = true; }
+            if (dSL > 0) { const pS = dSL < 0.006 ? dSL : 0.006; X[vi] -= pS * sLnx; X[vi + 1] -= pS * sLny; X[vi + 2] -= pS * sLnz; clamped = true; }
             const dSR = (X[vi] - sRx) * sRnx + (X[vi + 1] - sRy) * sRny + (X[vi + 2] - sRz) * sRnz;
-            if (dSR > 0) { X[vi] -= dSR * sRnx; X[vi + 1] -= dSR * sRny; X[vi + 2] -= dSR * sRnz; clamped = true; }
+            if (dSR > 0) { const pS = dSR < 0.006 ? dSR : 0.006; X[vi] -= pS * sRnx; X[vi + 1] -= pS * sRny; X[vi + 2] -= pS * sRnz; clamped = true; }
           }
           if (projectRibcage3D(X, vi, ribClear[i], null)) { contactFlag[i]++; clamped = true; }
           if (clamped) {
@@ -5182,14 +5393,14 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
   }
 }
 
-function stepPatchV14_4(p, cooperStretch, cooperCut, sizeScale, gVec, glassPlane, squeezeX, touch, h, damp, dampRel, braSupport, braGather, firmness = 1.0, braShAnc = null, rod = null) {
+function stepPatchV14_4(p, cooperStretch, cooperCut, sizeScale, gVec, glassPlane, squeezeX, touch, h, damp, dampRel, braSupport, braGather, firmness = 1.0, braShAnc = null, rod = null, frame = null) {
   syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness);
   const invH = 1.0 / h;
-  patchStepGravity(p, gVec, h);
+  patchStepGravity(p, gVec, frame);
   patchStepGlandCooperEdges(p, firmness, invH);
   const packed = patchStepSurfaceBendCurv(p, firmness);
   const armNearAny = patchStepTouchBraAndIntegrate(p, sizeScale, touch, braSupport, braGather, braShAnc, h, damp, dampRel, rod, invH);
-  patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, packed & 0xffff, packed >>> 16, rod);
+  patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, packed & 0xffff, packed >>> 16, rod, !!(touch && touch.active && touch.side === p.side));
 }
 
 
@@ -5576,13 +5787,30 @@ function resolveBreastContact(pL, pR, sizeScale, h, glassPlane = null, sideGlass
         const vi = inP[i];
         if (hasSG && X[vi + 2] > 0.075) {
           const dSL = (X[vi] - sideGlass.lx) * sideGlass.lnx + (X[vi + 1] - sideGlass.ly) * sideGlass.lny + (X[vi + 2] - sideGlass.lz) * sideGlass.lnz;
-          if (dSL > 0) { X[vi] -= dSL * sideGlass.lnx; X[vi + 1] -= dSL * sideGlass.lny; X[vi + 2] -= dSL * sideGlass.lnz; }
+          if (dSL > 0) { const pS = dSL < 0.006 ? dSL : 0.006; X[vi] -= pS * sideGlass.lnx; X[vi + 1] -= pS * sideGlass.lny; X[vi + 2] -= pS * sideGlass.lnz; }
           const dSR = (X[vi] - sideGlass.rx) * sideGlass.rnx + (X[vi + 1] - sideGlass.ry) * sideGlass.rny + (X[vi + 2] - sideGlass.rz) * sideGlass.rnz;
-          if (dSR > 0) { X[vi] -= dSR * sideGlass.rnx; X[vi + 1] -= dSR * sideGlass.rny; X[vi + 2] -= dSR * sideGlass.rnz; }
+          if (dSR > 0) { const pS = dSR < 0.006 ? dSR : 0.006; X[vi] -= pS * sideGlass.rnx; X[vi + 1] -= pS * sideGlass.rny; X[vi + 2] -= pS * sideGlass.rnz; }
         }
         if (glassPlane !== null) {
           const dG = (X[vi] - glassPlane.px) * glassPlane.nx + (X[vi + 1] - glassPlane.py) * glassPlane.ny + (X[vi + 2] - glassPlane.pz) * glassPlane.nz;
-          if (dG > 0) { X[vi] -= dG * glassPlane.nx; X[vi + 1] -= dG * glassPlane.ny; X[vi + 2] -= dG * glassPlane.nz; }
+          if (dG > 0) { const pG = dG < 0.006 ? dG : 0.006; X[vi] -= pG * glassPlane.nx; X[vi + 1] -= pG * glassPlane.ny; X[vi + 2] -= pG * glassPlane.nz; }
+        }
+        projectRibcage3D(X, vi, rcP[i], null);
+      }
+      if (patchEnforceAntiFold(pp, 0.0028, null)) pp._hadFold = true;
+      patchRescueSliverTriangles(pp, null);
+      patchLimitEdgeStrain(pp, 0.42, 0.0022);
+      for (let i = 0; i < pp.nIn; i++) {
+        const vi = inP[i];
+        if (hasSG && X[vi + 2] > 0.075) {
+          const dSL = (X[vi] - sideGlass.lx) * sideGlass.lnx + (X[vi + 1] - sideGlass.ly) * sideGlass.lny + (X[vi + 2] - sideGlass.lz) * sideGlass.lnz;
+          if (dSL > 0) { const pS = dSL < 0.006 ? dSL : 0.006; X[vi] -= pS * sideGlass.lnx; X[vi + 1] -= pS * sideGlass.lny; X[vi + 2] -= pS * sideGlass.lnz; }
+          const dSR = (X[vi] - sideGlass.rx) * sideGlass.rnx + (X[vi + 1] - sideGlass.ry) * sideGlass.rny + (X[vi + 2] - sideGlass.rz) * sideGlass.rnz;
+          if (dSR > 0) { const pS = dSR < 0.006 ? dSR : 0.006; X[vi] -= pS * sideGlass.rnx; X[vi + 1] -= pS * sideGlass.rny; X[vi + 2] -= pS * sideGlass.rnz; }
+        }
+        if (glassPlane !== null) {
+          const dG = (X[vi] - glassPlane.px) * glassPlane.nx + (X[vi + 1] - glassPlane.py) * glassPlane.ny + (X[vi + 2] - glassPlane.pz) * glassPlane.nz;
+          if (dG > 0) { const pG = dG < 0.006 ? dG : 0.006; X[vi] -= pG * glassPlane.nx; X[vi + 1] -= pG * glassPlane.ny; X[vi + 2] -= pG * glassPlane.nz; }
         }
         projectRibcage3D(X, vi, rcP[i], null);
       }
@@ -6605,7 +6833,7 @@ const state = {
   poseRotX: 0, poseTargetX: 0,
   poseRotZ: 0, poseTargetZ: 0,
   gMag: 9.81, gMagTarget: 9.81,
-  stretch: 0.0, cut: 0.0, sizeScale: 1.0, firmness: 1.0,
+  stretch: 0.0, cut: 0.0, sizeScale: 1.0, fatDensity: 920, firmness: 1.0, glandFocus: 0.5,
   glassPct: 0, glassPitch: 0, glassYaw: 0, glassFric: 0.75, squeezePct: 0,
   lightAz: -120, lightEl: 42,
   armElev: 22, armFwd: 8, armElevCur: 22, armFwdCur: 8,
@@ -6657,10 +6885,10 @@ const state = {
   watchTimer: null,
   padAcc: [0, 0, 0],
   pad: {
-    target: [0, 0],
-    cmd: [0, 0],
-    u1: [0, 0], v1: [0, 0],
-    p: [0, 0],  v: [0, 0], a: [0, 0],
+    target: [0, 0, 0],
+    cmd: [0, 0, 0],
+    u1: [0, 0, 0], v1: [0, 0, 0],
+    p: [0, 0, 0],  v: [0, 0, 0], a: [0, 0, 0],
     rw: 100, rh: 26,
     maxDisp: 0.055,
     wn: 36.0,
@@ -6906,17 +7134,37 @@ async function toggleSensor() {
   }, 1300);
 }
 
-// Virtual Shake Pad: 4th-order critically damped C1-continuous acceleration easing (720 Hz substep)
+// Virtual Shake Pad: 4th-order critically damped C1-continuous 3D camera-aligned acceleration easing (720 Hz substep)
 const shakePad = document.getElementById('shake-pad');
 const shakePuck = document.getElementById('shake-puck');
 let padActive = false, padBox = null;
+const _camR = new Float64Array([1, 0, 0]);
+const _camU = new Float64Array([0, 1, 0]);
+
+function getCameraRightUp(outR, outU) {
+  if (typeof camera !== 'undefined' && camera && camera.matrixWorld && camera.matrixWorld.elements) {
+    if (camera.updateMatrixWorld) camera.updateMatrixWorld();
+    const m = camera.matrixWorld.elements;
+    const rl = Math.hypot(m[0], m[1], m[2]) || 1.0;
+    const ul = Math.hypot(m[4], m[5], m[6]) || 1.0;
+    outR[0] = m[0] / rl; outR[1] = m[1] / rl; outR[2] = m[2] / rl;
+    outU[0] = m[4] / ul; outU[1] = m[5] / ul; outU[2] = m[6] / ul;
+  } else {
+    outR[0] = 1; outR[1] = 0; outR[2] = 0;
+    outU[0] = 0; outU[1] = 1; outU[2] = 0;
+  }
+}
 
 function setPadTargetFromEvent(e) {
   if (!padBox) return;
   const nx = clamp((e.clientX - padBox.cx) / padBox.rw, -1, 1);
-  const ny = clamp(-(e.clientY - padBox.cy) / padBox.rh, -1, 1); // screen up = +Y
-  state.pad.target[0] = nx * state.pad.maxDisp;
-  state.pad.target[1] = ny * state.pad.maxDisp;
+  const ny = clamp(-(e.clientY - padBox.cy) / padBox.rh, -1, 1); // screen up = +cameraUp
+  const sx = nx * state.pad.maxDisp;
+  const sy = ny * state.pad.maxDisp;
+  getCameraRightUp(_camR, _camU);
+  state.pad.target[0] = _camR[0] * sx + _camU[0] * sy;
+  state.pad.target[1] = _camR[1] * sx + _camU[1] * sy;
+  state.pad.target[2] = _camR[2] * sx + _camU[2] * sy;
 }
 function releasePad() {
   padActive = false;
@@ -6942,7 +7190,7 @@ function stepPadEasing(dt) {
   const wn = pd.wn, wn2 = wn * wn, twoWn = 2.0 * wn;
   const relDecay = Math.exp(-pd.kRel * dt);
   const sens = state.sensorSens, cap = pd.accCap;
-  for (let k = 0; k < 2; k++) {
+  for (let k = 0; k < 3; k++) {
     // 1) Evaluate acceleration from current continuous states FIRST (strict C1 continuity at tap/release)
     const ak = wn2 * (pd.u1[k] - pd.p[k]) - twoWn * pd.v[k];
     pd.a[k] = ak;
@@ -6960,10 +7208,277 @@ function stepPadEasing(dt) {
     const a1 = wn2 * (pd.cmd[k] - pd.u1[k]) - twoWn * pd.v1[k];
     pd.v1[k] += a1 * dt;
     pd.u1[k] += pd.v1[k] * dt;
+  }
+  // 4) Isotropic 3D soft tanh saturation (rotationally invariant across all camera orientations)
+  const rx = -pd.a[0] * sens, ry = -pd.a[1] * sens, rz = -pd.a[2] * sens;
+  const rMag = Math.hypot(rx, ry, rz);
+  if (rMag > 1e-9) {
+    const sc = (cap * Math.tanh(rMag / cap)) / rMag;
+    state.padAcc[0] = rx * sc;
+    state.padAcc[1] = ry * sc;
+    state.padAcc[2] = rz * sc;
+  } else {
+    state.padAcc[0] = 0; state.padAcc[1] = 0; state.padAcc[2] = 0;
+  }
+}
 
-    // 4) Soft tanh saturation eliminates derivative kink at peak acceleration
-    const rawIn = -ak * sens;
-    state.padAcc[k] = cap * Math.tanh(rawIn / cap);
+// --- Unified Torso-Driven Kinematics (Single Source of Truth for Visuals & Breast Inertia) ---
+// Every animation defines ONLY the 6-DOF C2-smooth torso trajectory q = [px, py, pz, rx, ry, rz].
+// Translational (-p''), Euler (-alpha x r), centrifugal (-omega x (omega x r)), and gravity-rotation
+// forces are derived automatically from the exact rendered worldGroup motion.
+function _quinticJumpEdge(s, d1, c1) {
+  const s2 = s * s, s3 = s2 * s;
+  const A = 0.5 * c1 - 4.0 * d1;
+  const B = 7.0 * d1 - c1;
+  const C = 0.5 * c1 - 3.0 * d1;
+  return s3 * (A + s * (B + s * C));
+}
+
+function evalAnimationTorsoPose(anim, t, out) {
+  let px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0;
+  if (anim === 'walk') {
+    // Inverted-pendulum natural walk (1.15 Hz * 1.5 * animSpeed = 1.725 Hz step freq at 1x)
+    const w = 2 * Math.PI * 1.15;
+    const c1 = Math.cos(w * t), s1 = Math.sin(w * t), c2 = Math.cos(2.0 * w * t);
+    const sH = Math.sin(0.5 * w * t);
+    py = -0.012 * c1 - 0.0024 * c2;
+    px = 0.009 * sH;
+    pz = 0.0025 * s1;
+    rx = 0.018 + 0.006 * c1;
+    ry = 0.060 * sH;
+    rz = -0.032 * sH;
+  } else if (anim === 'run') {
+    // Relaxed jog (1.65 Hz * 1.5 * animSpeed = 2.475 Hz step freq at 1x): ballistic arch + crisp footstrike turnaround
+    const w = 2 * Math.PI * 1.65;
+    const c1 = Math.cos(w * t), c2 = Math.cos(2.0 * w * t), c3 = Math.cos(3.0 * w * t);
+    const sH = Math.sin(0.5 * w * t);
+    py = -0.028 * c1 - 0.0065 * c2 - 0.0012 * c3;
+    px = 0.011 * sH;
+    pz = 0.004 * Math.sin(w * t);
+    rx = 0.055 + 0.014 * c1;
+    ry = 0.11 * sH;
+    rz = -0.055 * sH;
+  } else if (anim === 'jump') {
+    // C2-smooth jump: crouch+push-off -> exact 0G parabolic flight -> cushion landing -> quiet dwell for elastic after-bounces
+    const period = 2.10;
+    const u = (((t % period) + period) % period) / period;
+    const T0 = period / 1.5; // real-time period at 1.0x speed (1.40 s)
+    const u1 = 0.20, u2 = 0.37, u3 = 0.57;
+    const Ttake = u1 * T0, Tair = (u2 - u1) * T0, Tland = (u3 - u2) * T0;
+    const g0 = 9.81, vLaunch = 0.5 * g0 * Tair;
+    if (u < u1) {
+      const s = u / u1;
+      const sn = Math.sin(s * Math.PI);
+      py = _quinticJumpEdge(s, vLaunch * Ttake, -g0 * Ttake * Ttake);
+      rx = 0.050 * sn * sn * sn;
+    } else if (u < u2) {
+      const tau = (u - u1) * T0;
+      py = vLaunch * tau - 0.5 * g0 * tau * tau;
+    } else if (u < u3) {
+      const s = (u - u2) / (u3 - u2);
+      const sn = Math.sin(s * Math.PI);
+      py = _quinticJumpEdge(1.0 - s, vLaunch * Tland, -g0 * Tland * Tland);
+      rx = 0.060 * sn * sn * sn;
+    }
+  } else if (anim === 'stairs') {
+    // Alternating L/R stair steps (period=1.25 -> 2.40 Hz step cadence at 1x)
+    const w = 2 * Math.PI / 1.25;
+    const c2 = Math.cos(2.0 * w * t), c4 = Math.cos(4.0 * w * t);
+    const s1 = Math.sin(w * t);
+    py = -0.017 * c2 - 0.0045 * c4;
+    px = 0.014 * s1;
+    pz = 0.004 * Math.sin(2.0 * w * t);
+    rx = 0.045 + 0.016 * c2;
+    ry = 0.085 * s1;
+    rz = -0.065 * s1;
+  } else if (anim === 'twist') {
+    // Deliberate brisk torso twist (period=1.50 -> 1.00 Hz cycle at 1x)
+    const w = 2 * Math.PI / 1.50;
+    const s1 = Math.sin(w * t), s3 = Math.sin(3.0 * w * t);
+    px = -0.032 * s1 - 0.004 * s3;
+    py = -0.004 * Math.cos(2.0 * w * t);
+    ry = -0.38 * s1 - 0.045 * s3;
+    rz = -0.085 * s1;
+  } else if (anim === 'breath') {
+    // Slow deep ribcage breathing (period=4.2 -> 2.80 s cycle at 1x)
+    const w = 2 * Math.PI / 4.2;
+    const s1 = Math.sin(w * t);
+    py = 0.009 * s1;
+    pz = 0.007 * s1;
+    rx = -0.055 * s1;
+  }
+  out[0] = px; out[1] = py; out[2] = pz;
+  out[3] = rx; out[4] = ry; out[5] = rz;
+}
+
+const _kinPm = new Float64Array(6);
+const _kinPp = new Float64Array(6);
+function evalAnimationTorsoKinematics(anim, t, rate, outQ, outQd, outQdd) {
+  evalAnimationTorsoPose(anim, t, outQ);
+  if (anim === 'none' || rate <= 1e-6) {
+    outQd.fill(0); outQdd.fill(0);
+    return;
+  }
+  const eps = 2e-4;
+  evalAnimationTorsoPose(anim, t - eps, _kinPm);
+  evalAnimationTorsoPose(anim, t + eps, _kinPp);
+  const inv2e = rate / (2.0 * eps);
+  const invE2 = (rate * rate) / (eps * eps);
+  for (let k = 0; k < 6; k++) {
+    outQd[k]  = (_kinPp[k] - _kinPm[k]) * inv2e;
+    outQdd[k] = (_kinPp[k] - 2.0 * outQ[k] + _kinPm[k]) * invE2;
+  }
+}
+
+const _frameKin = {
+  gGrav: new Float64Array(3),
+  aInert: new Float64Array(3),
+  omega: new Float64Array(3),
+  alpha: new Float64Array(3)
+};
+
+const _poseAnimRp = new Float64Array(9);
+const _poseAnimRa = new Float64Array(9);
+const _poseAnimRb = new Float64Array(9);
+function composePoseAndAnimWorld(poseX, poseZ, q, outPos, outEuler) {
+  const cPX = Math.cos(poseX), sPX = Math.sin(poseX);
+  const cPZ = Math.cos(poseZ), sPZ = Math.sin(poseZ);
+  // 1) World animation translation = R_pose * q[0..2] = R_x(poseX) * R_z(poseZ) * q[0..2]
+  const lx = q[0], ly = q[1], lz = q[2];
+  const x1 = cPZ * lx - sPZ * ly;
+  const y1 = sPZ * lx + cPZ * ly;
+  outPos[0] = x1;
+  outPos[1] = cPX * y1 - sPX * lz;
+  outPos[2] = sPX * y1 + cPX * lz;
+
+  // 2) World orientation R_body = R_pose * R_anim -> Three.js XYZ Euler angles
+  const rx = q[3], ry = q[4], rz = q[5];
+  if (Math.abs(poseZ) < 1e-9) {
+    // R_x(poseX) commutes with R_x(rx): exact shortcut for Stand, Prone, Supine
+    outEuler[0] = poseX + rx;
+    outEuler[1] = ry;
+    outEuler[2] = rz;
+    return;
+  }
+  buildEulerXYZ(poseX, 0, poseZ, _poseAnimRp);
+  buildEulerXYZ(rx, ry, rz, _poseAnimRa);
+  for (let r = 0; r < 3; r++) {
+    const r3 = r * 3;
+    for (let c = 0; c < 3; c++) {
+      _poseAnimRb[r3 + c] =
+        _poseAnimRp[r3]     * _poseAnimRa[c] +
+        _poseAnimRp[r3 + 1] * _poseAnimRa[3 + c] +
+        _poseAnimRp[r3 + 2] * _poseAnimRa[6 + c];
+    }
+  }
+  const m02 = clamp(_poseAnimRb[2], -1, 1);
+  outEuler[1] = Math.asin(m02);
+  if (Math.abs(m02) < 0.999999) {
+    outEuler[0] = Math.atan2(-_poseAnimRb[5], _poseAnimRb[8]);
+    outEuler[2] = Math.atan2(-_poseAnimRb[1], _poseAnimRb[0]);
+  } else {
+    outEuler[0] = Math.atan2(_poseAnimRb[7], _poseAnimRb[4]);
+    outEuler[2] = 0;
+  }
+}
+
+function computeTorsoFrameKinematics(q, qd, qdd, padAccX, padAccY, padAccZ, out) {
+  const cPX = Math.cos(state.poseRotX), sPX = Math.sin(state.poseRotX);
+  const cPZ = Math.cos(state.poseRotZ), sPZ = Math.sin(state.poseRotZ);
+  // Posture-local animation rotation R_anim = R_x(rx)*R_y(ry)*R_z(rz)
+  const rx = q[3], ry = q[4], rz = q[5];
+  const rxd = qd[3], ryd = qd[4], rzd = qd[5];
+  const rxdd = qdd[3], rydd = qdd[4], rzdd = qdd[5];
+  const cX = Math.cos(rx), sX = Math.sin(rx);
+  const cY = Math.cos(ry), sY = Math.sin(ry);
+  const cZ = Math.cos(rz), sZ = Math.sin(rz);
+
+  // Helper: apply R_anim^T = R_z(-rz) * R_y(-ry) * R_x(-rx) to a posture-local vector
+  // 1) Pure Earth gravity: R_body^T * g_world = R_anim^T * (R_pose^T * (0, -gMag, 0))
+  if (state.sensorOn && state.sensorTilt && state.sCount > 3) {
+    const sg0 = state.sGrav[0], sg1 = state.sGrav[1], sg2 = state.sGrav[2];
+    const gm = Math.sqrt(sg0 * sg0 + sg1 * sg1 + sg2 * sg2) || 9.81;
+    const sc = 9.81 / gm;
+    out.gGrav[0] = sg0 * sc; out.gGrav[1] = sg1 * sc; out.gGrav[2] = sg2 * sc;
+  } else {
+    // R_pose^T * (0, -gMag, 0)
+    const gPy1 = -state.gMag * cPX, gPz1 = state.gMag * sPX;
+    const gPx = sPZ * gPy1, gPy = cPZ * gPy1, gPz = gPz1;
+    // R_anim^T * gP
+    const gx1 = gPx, gy1 = cX * gPy + sX * gPz, gz1 = -sX * gPy + cX * gPz;
+    const gx2 = cY * gx1 - sY * gz1, gy2 = gy1, gz2 = sY * gx1 + cY * gz1;
+    out.gGrav[0] = cZ * gx2 + sZ * gy2;
+    out.gGrav[1] = -sZ * gx2 + cZ * gy2;
+    out.gGrav[2] = gz2;
+  }
+
+  // 2) Pure translational inertial acceleration:
+  //    R_body^T * (-R_pose * qdd_anim + padAcc_world) = R_anim^T * (-qdd_anim + R_pose^T * padAcc_world) + sLin
+  const pX1 = padAccX, pY1 = cPX * padAccY + sPX * padAccZ, pZ1 = -sPX * padAccY + cPX * padAccZ;
+  const aPx = -qdd[0] + (cPZ * pX1 + sPZ * pY1);
+  const aPy = -qdd[1] + (-sPZ * pX1 + cPZ * pY1);
+  const aPz = -qdd[2] + pZ1;
+  const ax1 = aPx, ay1 = cX * aPy + sX * aPz, az1 = -sX * aPy + cX * aPz;
+  const ax2 = cY * ax1 - sY * az1, ay2 = ay1, az2 = sY * ax1 + cY * az1;
+  let a0x = cZ * ax2 + sZ * ay2;
+  let a0y = -sZ * ax2 + cZ * ay2;
+  let a0z = az2;
+  if (state.sensorOn && state.sCount > 0) {
+    a0x += state.sLin[0]; a0y += state.sLin[1]; a0z += state.sLin[2];
+  }
+  out.aInert[0] = clamp(a0x, -48, 48);
+  out.aInert[1] = clamp(a0y, -52, 52);
+  out.aInert[2] = clamp(a0z, -48, 48);
+
+  // 3) Exact body-frame angular velocity omega_B = R_anim^T * dR_anim/dt and alpha_B (invariant to fixed R_pose!)
+  out.omega[0] = clamp(rxd * cY * cZ + ryd * sZ, -14, 14);
+  out.omega[1] = clamp(-rxd * cY * sZ + ryd * cZ, -14, 14);
+  out.omega[2] = clamp(rxd * sY + rzd, -14, 14);
+  out.alpha[0] = clamp(rxdd * cY * cZ - rxd * ryd * sY * cZ - rxd * rzd * cY * sZ + rydd * sZ + ryd * rzd * cZ, -120, 120);
+  out.alpha[1] = clamp(-rxdd * cY * sZ + rxd * ryd * sY * sZ - rxd * rzd * cY * cZ + rydd * cZ - ryd * rzd * sZ, -120, 120);
+  out.alpha[2] = clamp(rxdd * sY + rxd * ryd * cY + rzdd, -120, 120);
+}
+
+// Exact per-vertex non-inertial coordinate transform forces (100% mathematically equivalent to moving ONLY
+// the chest wall / boundary in world space with ZERO direct torso force on interior breast vertices):
+//   F_inert,i = m_i * (a_inert - alpha_B x r_i - omega_B x (omega_B x r_i) - 2 * omega_B x v_i)
+function applyExactFrameInertia(p, frame) {
+  const a0x = frame.aInert[0], a0y = frame.aInert[1], a0z = frame.aInert[2];
+  const wx = frame.omega[0], wy = frame.omega[1], wz = frame.omega[2];
+  const axB = frame.alpha[0], ayB = frame.alpha[1], azB = frame.alpha[2];
+  if (a0x * a0x + a0y * a0y + a0z * a0z + wx * wx + wy * wy + wz * wz + axB * axB + ayB * ayB + azB * azB < 1e-12) return;
+  const hasRot = (wx * wx + wy * wy + wz * wz + axB * axB + ayB * ayB + azB * azB) > 1e-12;
+  const nIn = p.nIn, inner3 = p.inner3, mEff = p._cMEffConst, fGrav = p.bufGrav;
+  const cLobeMass = p._cLobeMass, fLGrav = p.bufFLGrav;
+  if (!hasRot) {
+    for (let i = 0; i < nIn; i++) {
+      const o = i * 3, mi = mEff[i];
+      fGrav[o] += mi * a0x; fGrav[o + 1] += mi * a0y; fGrav[o + 2] += mi * a0z;
+    }
+    for (let li = 0; li < 6; li++) {
+      const o = li * 3, ml = cLobeMass[li];
+      fLGrav[o] += ml * a0x; fLGrav[o + 1] += ml * a0y; fLGrav[o + 2] += ml * a0z;
+    }
+    return;
+  }
+  for (let i = 0; i < nIn; i++) {
+    const vi = inner3[i], o = i * 3, mi = mEff[i];
+    const rx = X[vi], ry = X[vi + 1], rz = X[vi + 2];
+    const vx = V[vi], vy = V[vi + 1], vz = V[vi + 2];
+    const crx = wy * rz - wz * ry, cry = wz * rx - wx * rz, crz = wx * ry - wy * rx;
+    fGrav[o]     += mi * (a0x - (ayB * rz - azB * ry) - (wy * crz - wz * cry) - 2.0 * (wy * vz - wz * vy));
+    fGrav[o + 1] += mi * (a0y - (azB * rx - axB * rz) - (wz * crx - wx * crz) - 2.0 * (wz * vx - wx * vz));
+    fGrav[o + 2] += mi * (a0z - (axB * ry - ayB * rx) - (wx * cry - wy * crx) - 2.0 * (wx * vy - wy * vx));
+  }
+  const lp = p.lp, lvel = p.lvel;
+  for (let li = 0; li < 6; li++) {
+    const o = li * 3, ml = cLobeMass[li];
+    const rx = lp[o], ry = lp[o + 1], rz = lp[o + 2];
+    const vx = lvel[o], vy = lvel[o + 1], vz = lvel[o + 2];
+    const crx = wy * rz - wz * ry, cry = wz * rx - wx * rz, crz = wx * ry - wy * rx;
+    fLGrav[o]     += ml * (a0x - (ayB * rz - azB * ry) - (wy * crz - wz * cry) - 2.0 * (wy * vz - wz * vy));
+    fLGrav[o + 1] += ml * (a0y - (azB * rx - axB * rz) - (wz * crx - wx * crz) - 2.0 * (wz * vx - wx * vz));
+    fLGrav[o + 2] += ml * (a0z - (axB * ry - ayB * rx) - (wx * cry - wy * crx) - 2.0 * (wx * vy - wy * vx));
   }
 }
 
@@ -6973,129 +7488,36 @@ const _animOut = {
   visPos: new Float64Array(3),
   visRot: new Float64Array(3)
 };
+const _animTmpQ = new Float64Array(6);
+const _animTmpQd = new Float64Array(6);
+const _animTmpQdd = new Float64Array(6);
 function computeAnimationForces(t) {
-  let axL = 0, ayL = 0, azL = 0;
-  let axR = 0, ayR = 0, azR = 0;
-  let vx = 0, vy = 0, vz = 0, rx = 0, ry = 0, rz = 0;
-
-  const impScale = clamp(state.animSpeed, 0.45, 1.8);
-  if (state.anim === 'walk') {
-    // Relaxed natural walk (1.15 Hz stride): torso vertical bob + lateral weight shift & counter-rotation
-    // For harmonic torso motion x(t) = A*sin(w*t), inertial accel -x''(t) = +A*w^2*sin(w*t) (in phase with torso peak)
-    const w = 2 * Math.PI * 1.15;
-    const s1 = Math.sin(w * t), c1 = Math.cos(w * t);
-    const sH = Math.sin(0.5 * w * t);
-    const s3H = Math.sin(1.5 * w * t);
-    vy = 0.010 * s1;
-    vx = 0.008 * sH;
-    ry = 0.060 * sH;
-    rz = -0.038 * sH;
-    ayL = 5.2 * s1 + 1.5 * sH;
-    ayR = 5.2 * s1 - 1.5 * sH;
-    axL = axR = (3.4 * sH + 0.9 * s3H) * impScale;
-    azL = 2.0 * c1 + 1.0 * sH; azR = -2.0 * c1 - 1.0 * sH;
-  } else if (state.anim === 'run') {
-    // Relaxed jog (1.65 Hz): landing impact + alternating lateral stride shift & torso yaw inertia
-    const freq = 1.65, w = 2 * Math.PI * freq;
-    const ph = (t * freq) % 1.0;
-    const imp = ph < 0.20 ? -16.5 * impScale * Math.sin((ph / 0.20) * Math.PI) : 4.6;
-    const alt = Math.sin(0.5 * w * t);
-    const alt3 = Math.sin(1.5 * w * t);
-    vy = 0.018 * Math.sin(w * t);
-    vx = 0.009 * alt;
-    rx = 0.05; ry = 0.09 * alt; rz = -0.050 * alt;
-    ayL = imp + 2.6 * alt;
-    ayR = imp - 2.6 * alt;
-    axL = axR = (4.8 * alt + 1.4 * alt3) * impScale;
-    azL = 3.6 * alt; azR = -3.6 * alt;
-  } else if (state.anim === 'jump') {
-    // Jump with generous 0.90s dwell after landing so all 3-4 damped bounces play out cleanly!
-    const period = 1.60;
-    const ph = (t % period) / period;
-    let ay = 0, yVis = 0;
-    if (ph < 0.08) {
-      const u = ph / 0.08;
-      ay = -11.0 * impScale * Math.sin(u * Math.PI);
-      yVis = -0.014 * Math.sin(u * Math.PI);
-    } else if (ph < 0.34) {
-      const u = (ph - 0.08) / 0.26;
-      ay = 9.81; // 0G airtime!
-      yVis = 0.058 * 4.0 * u * (1.0 - u);
-    } else if (ph < 0.44) {
-      const u = (ph - 0.34) / 0.10;
-      ay = -24.0 * impScale * Math.sin(u * Math.PI); // Crisp landing impact
-      yVis = -0.020 * Math.sin(u * Math.PI);
-    } else {
-      // Free dwell phase (0.90s): pure elastic after-bounce!
-      ay = 0; yVis = 0;
-    }
-    ayL = ayR = ay;
-    vy = yVis;
-  } else if (state.anim === 'stairs') {
-    // Distinct left/right alternating step impacts + lateral weight transfer (1.25s full cycle)
-    const period = 1.25;
-    const phL = (t % period) / period;
-    const phR = ((t + period * 0.5) % period) / period;
-    const impL = phL < 0.14 ? -18.0 * impScale * Math.sin((phL / 0.14) * Math.PI) : 0.0;
-    const impR = phR < 0.14 ? -18.0 * impScale * Math.sin((phR / 0.14) * Math.PI) : 0.0;
-    ayL = impL + 0.30 * impR;
-    ayR = impR + 0.30 * impL;
-    const s = Math.sin(2 * Math.PI * t / period);
-    vx = 0.008 * s;
-    vy = -0.012 * Math.abs(Math.cos(Math.PI * t / period));
-    rz = -0.055 * s; ry = 0.065 * s; rx = 0.04;
-    axL = axR = 4.2 * s * impScale;
-    azL = 2.8 * s; azR = -2.8 * s;
-  } else if (state.anim === 'twist') {
-    // Deliberate 1.50s torso twist: at left turnaround (ry < 0, vx < 0), torso accelerates +X -> inertia swings breast -X!
-    const w = 2 * Math.PI / 1.50;
-    const s = Math.sin(w * t), c = Math.cos(w * t);
-    // Sharpen turnaround slightly with sin + 0.25*sin(3wt) -> -d^2/dt^2 gives -(s - 0.25*sin(3wt)) shape
-    const jerk = s + 0.25 * Math.sin(3 * w * t);
-    ry = -0.25 * s; vx = -0.018 * s; rz = -0.06 * s;
-    axL = axR = -9.5 * jerk * impScale;
-    azL = +4.0 * jerk * impScale; azR = -4.0 * jerk * impScale;
-    ayL = 2.2 * c; ayR = -2.2 * c;
-  } else if (state.anim === 'breath') {
-    const w = 2 * Math.PI / 4.2;
-    const s = Math.sin(w * t);
-    ayL = ayR = 2.2 * s;
-    azL = azR = 1.8 * s;
-    vy = 0.007 * s; rx = -0.03 * s;
-  }
-
-  // Rotate gravity consistently with BOTH posture angle and dynamic animation torso tilt (rx, rz)
-  const totX = state.poseRotX + rx;
-  const totZ = state.poseRotZ + rz;
-  const cX = Math.cos(totX), sX = Math.sin(totX);
-  const cZ = Math.cos(totZ), sZ = Math.sin(totZ);
-  let gBx = -state.gMag * cX * sZ, gBy = -state.gMag * cX * cZ, gBz = state.gMag * sX;
-  if (state.sensorOn && state.sensorTilt && state.sCount > 3 && state.sGravityValid) {
-    const sg0 = state.sGrav[0], sg1 = state.sGrav[1], sg2 = state.sGrav[2];
-    const gm = Math.sqrt(sg0 * sg0 + sg1 * sg1 + sg2 * sg2) || 9.81;
-    const sc = 9.81 / gm;
-    gBx = sg0 * sc; gBy = sg1 * sc; gBz = sg2 * sc;
-  }
-
-  // Hardware sensor shake
+  evalAnimationTorsoKinematics(state.anim, t, 1.5 * state.animSpeed, _animTmpQ, _animTmpQd, _animTmpQdd);
+  computeTorsoFrameKinematics(_animTmpQ, _animTmpQd, _animTmpQdd, 0, 0, 0, _frameKin);
+  const wx = _frameKin.omega[0], wy = _frameKin.omega[1], wz = _frameKin.omega[2];
+  const axB = _frameKin.alpha[0], ayB = _frameKin.alpha[1], azB = _frameKin.alpha[2];
+  const sLin = Math.cbrt(Math.max(0.10, state.sizeScale));
+  const rLx = patchL.G_base[0] - 0.022 * sLin, rLy = patchL.G_base[1] - 0.015 * sLin, rLz = patchL.G_base[2] + 0.055 * sLin;
+  const rRx = patchR.G_base[0] + 0.022 * sLin, rRy = patchR.G_base[1] - 0.015 * sLin, rRz = patchR.G_base[2] + 0.055 * sLin;
+  const aB0x = _frameKin.gGrav[0] + _frameKin.aInert[0];
+  const aB0y = _frameKin.gGrav[1] + _frameKin.aInert[1];
+  const aB0z = _frameKin.gGrav[2] + _frameKin.aInert[2];
+  const crLx = wy * rLz - wz * rLy, crLy = wz * rLx - wx * rLz, crLz = wx * rLy - wy * rLx;
+  _animOut.gL[0] = clamp(aB0x - (ayB * rLz - azB * rLy) - (wy * crLz - wz * crLy), -48, 48);
+  _animOut.gL[1] = clamp(aB0y - (azB * rLx - axB * rLz) - (wz * crLx - wx * crLz), -52, 52);
+  _animOut.gL[2] = clamp(aB0z - (axB * rLy - ayB * rLx) - (wx * crLy - wy * crLx), -48, 48);
+  const crRx = wy * rRz - wz * rRy, crRy = wz * rRx - wx * rRz, crRz = wx * rRy - wy * rRx;
+  _animOut.gR[0] = clamp(aB0x - (ayB * rRz - azB * rRy) - (wy * crRz - wz * crRy), -48, 48);
+  _animOut.gR[1] = clamp(aB0y - (azB * rRx - axB * rRz) - (wz * crRx - wx * crRz), -52, 52);
+  _animOut.gR[2] = clamp(aB0z - (axB * rRy - ayB * rRx) - (wx * crRy - wy * crRx), -48, 48);
+  let vx = _animTmpQ[0], vy = _animTmpQ[1], vz = _animTmpQ[2];
   if (state.sensorOn && state.sCount > 0) {
-    axL += state.sLin[0]; axR += state.sLin[0];
-    ayL += state.sLin[1]; ayR += state.sLin[1];
-    azL += state.sLin[2]; azR += state.sLin[2];
     vx += clamp(-state.sLin[0] * 0.0008, -0.025, 0.025);
     vy += clamp(-state.sLin[1] * 0.0008, -0.025, 0.025);
     vz += clamp(-state.sLin[2] * 0.0008, -0.025, 0.025);
   }
-
-  // Virtual shake pad acceleration & torso shift are integrated continuously inside the 720 Hz substep loop
-  _animOut.gL[0] = clamp(gBx + axL, -42, 42);
-  _animOut.gL[1] = clamp(gBy + ayL, -48, 48);
-  _animOut.gL[2] = clamp(gBz + azL, -42, 42);
-  _animOut.gR[0] = clamp(gBx + axR, -42, 42);
-  _animOut.gR[1] = clamp(gBy + ayR, -48, 48);
-  _animOut.gR[2] = clamp(gBz + azR, -42, 42);
   _animOut.visPos[0] = vx; _animOut.visPos[1] = vy; _animOut.visPos[2] = vz;
-  _animOut.visRot[0] = rx; _animOut.visRot[1] = ry; _animOut.visRot[2] = rz;
+  _animOut.visRot[0] = _animTmpQ[3]; _animOut.visRot[1] = _animTmpQ[4]; _animOut.visRot[2] = _animTmpQ[5];
   return _animOut;
 }
 
@@ -7476,6 +7898,17 @@ document.getElementById('rng-size').oninput = e => {
   orbit.sizeScale = state.sizeScale;
   document.getElementById('val-size').textContent = state.sizeScale.toFixed(2) + 'x';
 };
+function setFatDensity(rho) {
+  const clampedRho = Math.round(clamp(rho, 300, 2000));
+  state.fatDensity = clampedRho;
+  document.getElementById('rng-fat-density').value = clampedRho;
+  document.getElementById('val-fat-density').textContent = clampedRho + ' kg/m³';
+  document.querySelectorAll('[data-fat-density]').forEach(x => x.classList.toggle('active', parseInt(x.dataset.fatDensity, 10) === clampedRho));
+  applyPatchFatDensity(patchL, state.fatDensity);
+  applyPatchFatDensity(patchR, state.fatDensity);
+}
+document.getElementById('rng-fat-density').oninput = e => setFatDensity(parseFloat(e.target.value));
+document.querySelectorAll('[data-fat-density]').forEach(b => b.onclick = () => setFatDensity(parseInt(b.dataset.fatDensity, 10)));
 function setFirmnessPct(pct) {
   state.firmness = clamp(pct / 100, 0.2, 2.2);
   document.getElementById('rng-firmness').value = pct;
@@ -7484,6 +7917,17 @@ function setFirmnessPct(pct) {
 }
 document.getElementById('rng-firmness').oninput = e => setFirmnessPct(parseFloat(e.target.value));
 document.querySelectorAll('[data-firm]').forEach(b => b.onclick = () => setFirmnessPct(parseInt(b.dataset.firm, 10)));
+function setGlandFocusPct(pct) {
+  const clampedPct = clamp(pct, 0, 100);
+  state.glandFocus = clampedPct / 100;
+  document.getElementById('rng-gland-focus').value = clampedPct;
+  document.getElementById('val-gland-focus').textContent = Math.round(clampedPct) + '%';
+  document.querySelectorAll('[data-gland]').forEach(x => x.classList.toggle('active', parseInt(x.dataset.gland, 10) === Math.round(clampedPct)));
+  applyPatchGlandFocus(patchL, state.glandFocus);
+  applyPatchGlandFocus(patchR, state.glandFocus);
+}
+document.getElementById('rng-gland-focus').oninput = e => setGlandFocusPct(parseFloat(e.target.value));
+document.querySelectorAll('[data-gland]').forEach(b => b.onclick = () => setGlandFocusPct(parseInt(b.dataset.gland, 10)));
 document.getElementById('rng-glass').oninput = e => {
   state.glassPct = parseFloat(e.target.value);
   document.getElementById('val-glass').textContent = state.glassPct + '%';
@@ -7617,9 +8061,6 @@ const _gLSub  = new Float64Array(3);
 const _gRSub  = new Float64Array(3);
 const _braShAncL = new Float64Array(3);
 const _braShAncR = new Float64Array(3);
-const _basePos = new THREE.Vector3();
-const _prevBasePos = new THREE.Vector3();
-const _tmpVisPos = new THREE.Vector3();
 const _fixGlassObj  = { px: 0, py: 0.01, pz: 0, nx: 0, ny: 0, nz: 1, mu: 0.75, rStep: null, tStep: null };
 const _bodyGlassObj = { px: 0, py: 0.01, pz: 0, nx: 0, ny: 0, nz: 1, mu: 0.75, rStep: null, tStep: null, yieldDist: 0 };
 const _bodySideObj  = { lx: -0.145, ly: 0.01, lz: 0.18, lnx: -1, lny: 0, lnz: 0, rx: 0.145, ry: 0.01, rz: 0.18, rnx: 1, rny: 0, rnz: 0, mu: 0.75, rStep: null, tStep: null };
@@ -7632,8 +8073,11 @@ const _bodyRodObj = {
   minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0,
   shiftFixX: 0, shiftFixY: 0, shiftFixZ: 0
 };
-let _baseRotX = 0, _baseRotY = 0, _baseRotZ = 0;
-let _prevBaseRotX = 0, _prevBaseRotY = 0, _prevBaseRotZ = 0;
+let _animLast = state.anim;
+const _animQ = new Float64Array(6), _animQd = new Float64Array(6), _animQdd = new Float64Array(6);
+const _animOffQ = new Float64Array(6), _animOffQd = new Float64Array(6), _animOffQdd = new Float64Array(6);
+const _torsoQ = new Float64Array(6), _torsoQd = new Float64Array(6), _torsoQdd = new Float64Array(6);
+const _animWorldPos = new Float64Array(3), _bodyWorldEuler = new Float64Array(3);
 
 let lastTime = performance.now();
 function loop(now) {
@@ -7641,7 +8085,6 @@ function loop(now) {
   const dtFrame = Math.min(0.033, Math.max(0.004, (now - lastTime) / 1000));
   lastTime = now;
   decayStaleSensorInput(now);
-  state.animT += dtFrame * (state.animSpeed * 1.5);
 
   const alphaPose = 1 - Math.exp(-8.5 * dtFrame);
   state.poseRotX += (state.poseTargetX - state.poseRotX) * alphaPose;
@@ -7657,19 +8100,10 @@ function loop(now) {
   const t0 = performance.now();
   const substeps = 12, h = (1 / 60) / substeps;
   const firmDamp = 0.75 + 0.25 * state.firmness;
-  // Keep damping ratio zeta = lambda/(2*omega_n) physically consistent as larger mass lowers omega_n (~sizeScale^-0.42)
-  const sizeDamp = state.sizeScale > 1.0 ? Math.pow(state.sizeScale, -0.42) : 1.0;
+  // Keep damping ratio zeta = lambda/(2*omega_n) physically consistent as larger mass (volume or fat density) lowers omega_n
+  const effMassScale = state.sizeScale * (state.fatDensity / RHO_FAT);
+  const sizeDamp = effMassScale > 1.0 ? Math.pow(effMassScale, -0.42) : 1.0;
   const damp = Math.exp(-4.6 * firmDamp * sizeDamp * h), dampRel = Math.exp(-11.2 * firmDamp * (0.55 + 0.45 * sizeDamp) * h);
-  const drv = computeAnimationForces(state.animT);
-
-  // Advance smooth animation torso pose first so physics and visuals share the exact same 720 Hz relative motion vs fixed fixtures
-  _prevBasePos.copy(_basePos);
-  _prevBaseRotX = _baseRotX; _prevBaseRotY = _baseRotY; _prevBaseRotZ = _baseRotZ;
-  _tmpVisPos.set(drv.visPos[0], drv.visPos[1], drv.visPos[2]);
-  _basePos.lerp(_tmpVisPos, 0.25);
-  _baseRotX += (drv.visRot[0] - _baseRotX) * 0.25;
-  _baseRotY += (drv.visRot[1] - _baseRotY) * 0.25;
-  _baseRotZ += (drv.visRot[2] - _baseRotZ) * 0.25;
 
   // World-fixed (fixtureGroup) definitions of front glass, left/right side glass, and thin interactive rod
   const fixGlass = computeSafeGlassPlane(state.glassPct, state.glassPitch, state.glassYaw, state.glassFric, state.sizeScale, _fixGlassObj);
@@ -7685,27 +8119,55 @@ function loop(now) {
     BRA.getShoulderAnchor( 1, _braShAncR);
     shAncL = _braShAncL; shAncR = _braShAncR;
   }
-  const cosP = Math.cos(state.poseRotX), sinP = Math.sin(state.poseRotX);
-  const cosZ = Math.cos(state.poseRotZ), sinZ = Math.sin(state.poseRotZ);
   const pd = state.pad;
   let bodyGlass = null, bodySide = null, bodyRod = null;
   const invSub = 1.0 / substeps;
+  const animRate = 1.5 * state.animSpeed;
+  const dAnimT = dtFrame * invSub * animRate;
+  const wc = 14.0, wc2 = wc * wc, twoWc = 2.0 * wc;
+  const sVisX = (state.sensorOn && state.sCount > 0) ? clamp(-state.sLin[0] * 0.0008, -0.025, 0.025) : 0.0;
+  const sVisY = (state.sensorOn && state.sCount > 0) ? clamp(-state.sLin[1] * 0.0008, -0.025, 0.025) : 0.0;
+  const sVisZ = (state.sensorOn && state.sCount > 0) ? clamp(-state.sLin[2] * 0.0008, -0.025, 0.025) : 0.0;
   const rodMaxStep = Math.min(0.42 * Math.min(state.rod.radius, state.rod.prevRadius), 0.0038);
   const rodMaxAng = rodMaxStep / Math.max(0.08, 0.5 * state.rod.length);
   const rodMaxRadStep = 0.0012;
 
   for (let s = 0; s < substeps; s++) {
     stepPadEasing(h);
-    const alphaSub = (s + 1) * invSub;
-    const bTx = _prevBasePos.x + (_basePos.x - _prevBasePos.x) * alphaSub + pd.p[0];
-    const bTy = _prevBasePos.y + (_basePos.y - _prevBasePos.y) * alphaSub + pd.p[1];
-    const bTz = _prevBasePos.z + (_basePos.z - _prevBasePos.z) * alphaSub;
-    const bRx = _prevBaseRotX + (_baseRotX - _prevBaseRotX) * alphaSub;
-    const bRy = _prevBaseRotY + (_baseRotY - _prevBaseRotY) * alphaSub;
-    const bRz = _prevBaseRotZ + (_baseRotZ - _prevBaseRotZ) * alphaSub;
+    state.animT += dAnimT;
+    evalAnimationTorsoKinematics(state.anim, state.animT, animRate, _animQ, _animQd, _animQdd);
+    if (state.anim !== _animLast) {
+      _animLast = state.anim;
+      for (let k = 0; k < 6; k++) {
+        _animOffQ[k] = _torsoQ[k] - _animQ[k];
+        _animOffQd[k] = _torsoQd[k] - _animQd[k];
+      }
+    }
+    for (let k = 0; k < 6; k++) {
+      let qO = _animOffQ[k], vO = _animOffQd[k], aO = 0.0;
+      if (Math.abs(qO) > 1e-10 || Math.abs(vO) > 1e-10) {
+        aO = -wc2 * qO - twoWc * vO;
+        vO += h * aO;
+        qO += h * vO;
+      } else {
+        qO = 0.0; vO = 0.0;
+      }
+      _animOffQ[k] = qO; _animOffQd[k] = vO; _animOffQdd[k] = aO;
+      _torsoQ[k]   = _animQ[k]   + qO;
+      _torsoQd[k]  = _animQd[k]  + vO;
+      _torsoQdd[k] = _animQdd[k] + aO;
+    }
 
-    if (fixGlass !== null || squeezeX !== null || rodOn) {
-      updateFixToBodyTransform(state.poseRotX, state.poseRotZ, bTx, bTy, bTz, state.poseRotX + bRx, bRy, state.poseRotZ + bRz, _fixXform);
+    const needFix = (fixGlass !== null || squeezeX !== null || rodOn);
+    if (needFix || s === substeps - 1) {
+      composePoseAndAnimWorld(state.poseRotX, state.poseRotZ, _torsoQ, _animWorldPos, _bodyWorldEuler);
+    }
+
+    if (needFix) {
+      const bTx = _animWorldPos[0] + pd.p[0] + sVisX;
+      const bTy = _animWorldPos[1] + pd.p[1] + sVisY;
+      const bTz = _animWorldPos[2] + pd.p[2] + sVisZ;
+      updateFixToBodyTransform(state.poseRotX, state.poseRotZ, bTx, bTy, bTz, _bodyWorldEuler[0], _bodyWorldEuler[1], _bodyWorldEuler[2], _fixXform);
       bodyGlass = fixGlass !== null ? transformGlassPlaneToBody(fixGlass, _fixXform, _bodyGlassObj) : null;
       bodySide  = squeezeX !== null ? transformSideGlassToBody(squeezeX, state.glassFric, _fixXform, _bodySideObj) : null;
       if (rodOn) {
@@ -7748,31 +8210,27 @@ function loop(now) {
       bodyGlass = null; bodySide = null; bodyRod = null;
     }
 
-    const pax = state.padAcc[0], pay = state.padAcc[1];
-    const padLX = pax * cosZ + pay * cosP * sinZ;
-    const padLY = -pax * sinZ + pay * cosP * cosZ;
-    const padLZ = -pay * sinP;
-    _gLSub[0] = clamp(drv.gL[0] + padLX, -48, 48);
-    _gLSub[1] = clamp(drv.gL[1] + padLY, -52, 52);
-    _gLSub[2] = clamp(drv.gL[2] + padLZ, -48, 48);
-    _gRSub[0] = clamp(drv.gR[0] + padLX, -48, 48);
-    _gRSub[1] = clamp(drv.gR[1] + padLY, -52, 52);
-    _gRSub[2] = clamp(drv.gR[2] + padLZ, -48, 48);
-    stepPatchV14_4(patchL, state.stretch, state.cut, state.sizeScale, _gLSub, bodyGlass, bodySide, state.touch, h, damp, dampRel, braSup, braGat, state.firmness, shAncL, bodyRod);
-    stepPatchV14_4(patchR, state.stretch, state.cut, state.sizeScale, _gRSub, bodyGlass, bodySide, state.touch, h, damp, dampRel, braSup, braGat, state.firmness, shAncR, bodyRod);
+    // Separate pure Earth gravity (gGrav) from exact per-vertex non-inertial coordinate transform forces (_frameKin),
+    // both integrated jointly with elastic forces so static/dynamic equilibrium holds identically at any stiffness
+    computeTorsoFrameKinematics(_torsoQ, _torsoQd, _torsoQdd, state.padAcc[0], state.padAcc[1], state.padAcc[2], _frameKin);
+    stepPatchV14_4(patchL, state.stretch, state.cut, state.sizeScale, _frameKin.gGrav, bodyGlass, bodySide, state.touch, h, damp, dampRel, braSup, braGat, state.firmness, shAncL, bodyRod, _frameKin);
+    stepPatchV14_4(patchR, state.stretch, state.cut, state.sizeScale, _frameKin.gGrav, bodyGlass, bodySide, state.touch, h, damp, dampRel, braSup, braGat, state.firmness, shAncR, bodyRod, _frameKin);
     resolveBreastContact(patchL, patchR, state.sizeScale, h, bodyGlass, bodySide, bodyRod);
   }
 
-  // Sync visual puck, world-fixed fixtures (posture-only!), and animated torso
-  const puckPxX = clamp((pd.p[0] / pd.maxDisp) * pd.rw, -pd.rw, pd.rw);
-  const puckPxY = clamp(-(pd.p[1] / pd.maxDisp) * pd.rh, -pd.rh, pd.rh);
+  // Sync visual puck (projected into current camera right/up), world-fixed fixtures, and animated torso
+  getCameraRightUp(_camR, _camU);
+  const puckCamX = pd.p[0] * _camR[0] + pd.p[1] * _camR[1] + pd.p[2] * _camR[2];
+  const puckCamY = pd.p[0] * _camU[0] + pd.p[1] * _camU[1] + pd.p[2] * _camU[2];
+  const puckPxX = clamp((puckCamX / pd.maxDisp) * pd.rw, -pd.rw, pd.rw);
+  const puckPxY = clamp(-(puckCamY / pd.maxDisp) * pd.rh, -pd.rh, pd.rh);
   shakePuck.style.transform = `translate(${puckPxX.toFixed(2)}px, ${puckPxY.toFixed(2)}px)`;
 
   fixtureGroup.position.set(0, 0, 0);
   fixtureGroup.rotation.set(state.poseRotX, 0, state.poseRotZ);
 
-  worldGroup.position.set(_basePos.x + pd.p[0], _basePos.y + pd.p[1], _basePos.z);
-  worldGroup.rotation.set(state.poseRotX + _baseRotX, _baseRotY, state.poseRotZ + _baseRotZ);
+  worldGroup.position.set(_animWorldPos[0] + pd.p[0] + sVisX, _animWorldPos[1] + pd.p[1] + sVisY, _animWorldPos[2] + pd.p[2] + sVisZ);
+  worldGroup.rotation.set(_bodyWorldEuler[0], _bodyWorldEuler[1], _bodyWorldEuler[2]);
 
   // Update Front Glass visual (stationary in fixtureGroup, yielding only if ribcage physically touches it)
   if (fixGlass !== null && bodyGlass !== null) {

@@ -375,6 +375,17 @@ document.getElementById('rng-size').oninput = e => {
   orbit.sizeScale = state.sizeScale;
   document.getElementById('val-size').textContent = state.sizeScale.toFixed(2) + 'x';
 };
+function setFatDensity(rho) {
+  const clampedRho = Math.round(clamp(rho, 300, 2000));
+  state.fatDensity = clampedRho;
+  document.getElementById('rng-fat-density').value = clampedRho;
+  document.getElementById('val-fat-density').textContent = clampedRho + ' kg/m³';
+  document.querySelectorAll('[data-fat-density]').forEach(x => x.classList.toggle('active', parseInt(x.dataset.fatDensity, 10) === clampedRho));
+  applyPatchFatDensity(patchL, state.fatDensity);
+  applyPatchFatDensity(patchR, state.fatDensity);
+}
+document.getElementById('rng-fat-density').oninput = e => setFatDensity(parseFloat(e.target.value));
+document.querySelectorAll('[data-fat-density]').forEach(b => b.onclick = () => setFatDensity(parseInt(b.dataset.fatDensity, 10)));
 function setFirmnessPct(pct) {
   state.firmness = clamp(pct / 100, 0.2, 2.2);
   document.getElementById('rng-firmness').value = pct;
@@ -383,6 +394,17 @@ function setFirmnessPct(pct) {
 }
 document.getElementById('rng-firmness').oninput = e => setFirmnessPct(parseFloat(e.target.value));
 document.querySelectorAll('[data-firm]').forEach(b => b.onclick = () => setFirmnessPct(parseInt(b.dataset.firm, 10)));
+function setGlandFocusPct(pct) {
+  const clampedPct = clamp(pct, 0, 100);
+  state.glandFocus = clampedPct / 100;
+  document.getElementById('rng-gland-focus').value = clampedPct;
+  document.getElementById('val-gland-focus').textContent = Math.round(clampedPct) + '%';
+  document.querySelectorAll('[data-gland]').forEach(x => x.classList.toggle('active', parseInt(x.dataset.gland, 10) === Math.round(clampedPct)));
+  applyPatchGlandFocus(patchL, state.glandFocus);
+  applyPatchGlandFocus(patchR, state.glandFocus);
+}
+document.getElementById('rng-gland-focus').oninput = e => setGlandFocusPct(parseFloat(e.target.value));
+document.querySelectorAll('[data-gland]').forEach(b => b.onclick = () => setGlandFocusPct(parseInt(b.dataset.gland, 10)));
 document.getElementById('rng-glass').oninput = e => {
   state.glassPct = parseFloat(e.target.value);
   document.getElementById('val-glass').textContent = state.glassPct + '%';

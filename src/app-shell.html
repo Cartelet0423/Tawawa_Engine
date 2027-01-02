@@ -135,6 +135,20 @@ Adapted body mesh by HyeonE: CC BY 4.0. See docs/LICENSING.md.
       </div>
 
       <div>
+        <div class="sec-title" data-i18n="density.title">脂肪密度（軽さ・重さ）</div>
+        <div class="ctrl" style="margin-bottom:7px;">
+          <div class="ctrl-head"><span data-i18n="density.amount">脂肪組織の密度</span><span id="val-fat-density">920 kg/m³</span></div>
+          <input id="rng-fat-density" type="range" min="300" max="2000" step="10" value="920" />
+          <div class="sub-hint" data-i18n="density.hint">人体脂肪の実測値は約920 kg/m³です。低いほど軽く小刻みに弾み、高いほど重力下垂と揺れの慣性・重みが増します。</div>
+        </div>
+        <div class="row3">
+          <button class="btn sm" data-fat-density="500" data-i18n="density.light">軽め</button>
+          <button class="btn sm active" data-fat-density="920" data-i18n="density.normal">実測標準</button>
+          <button class="btn sm" data-fat-density="1500" data-i18n="density.heavy">重め</button>
+        </div>
+      </div>
+
+      <div>
         <div class="sec-title" data-i18n="firm.title">脂肪の硬さ（張り・柔らかさ）</div>
         <div class="ctrl" style="margin-bottom:7px;">
           <div class="ctrl-head"><span data-i18n="firm.amount">脂肪・組織の硬さ</span><span id="val-firmness">100%</span></div>
@@ -145,6 +159,20 @@ Adapted body mesh by HyeonE: CC BY 4.0. See docs/LICENSING.md.
           <button class="btn sm" data-firm="45" data-i18n="firm.soft">やわらか</button>
           <button class="btn sm active" data-firm="100" data-i18n="firm.normal">標準</button>
           <button class="btn sm" data-firm="170" data-i18n="firm.hard">ハリ強め</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-title" data-i18n="gland.title">乳腺の重心分布（分散・先端集中）</div>
+        <div class="ctrl" style="margin-bottom:7px;">
+          <div class="ctrl-head"><span data-i18n="gland.amount">乳腺の先端集中度</span><span id="val-gland-focus">50%</span></div>
+          <input id="rng-gland-focus" type="range" min="0" max="100" step="5" value="50" />
+          <div class="sub-hint" data-i18n="gland.hint">0%で胸壁寄りに広く分散（張り・小刻みな揺れ）、50%が標準、100%で乳頭・先端側へ強く集中（下垂と振り子揺れが増大）します。</div>
+        </div>
+        <div class="row3">
+          <button class="btn sm" data-gland="0" data-i18n="gland.dispersed">分散</button>
+          <button class="btn sm active" data-gland="50" data-i18n="gland.normal">標準</button>
+          <button class="btn sm" data-gland="100" data-i18n="gland.focused">先端集中</button>
         </div>
       </div>
 

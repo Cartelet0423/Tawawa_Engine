@@ -8,9 +8,6 @@ const _gLSub  = new Float64Array(3);
 const _gRSub  = new Float64Array(3);
 const _braShAncL = new Float64Array(3);
 const _braShAncR = new Float64Array(3);
-const _basePos = new THREE.Vector3();
-const _prevBasePos = new THREE.Vector3();
-const _tmpVisPos = new THREE.Vector3();
 const _fixGlassObj  = { px: 0, py: 0.01, pz: 0, nx: 0, ny: 0, nz: 1, mu: 0.75, rStep: null, tStep: null };
 const _bodyGlassObj = { px: 0, py: 0.01, pz: 0, nx: 0, ny: 0, nz: 1, mu: 0.75, rStep: null, tStep: null, yieldDist: 0 };
 const _bodySideObj  = { lx: -0.145, ly: 0.01, lz: 0.18, lnx: -1, lny: 0, lnz: 0, rx: 0.145, ry: 0.01, rz: 0.18, rnx: 1, rny: 0, rnz: 0, mu: 0.75, rStep: null, tStep: null };
@@ -23,8 +20,11 @@ const _bodyRodObj = {
   minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0,
   shiftFixX: 0, shiftFixY: 0, shiftFixZ: 0
 };
-let _baseRotX = 0, _baseRotY = 0, _baseRotZ = 0;
-let _prevBaseRotX = 0, _prevBaseRotY = 0, _prevBaseRotZ = 0;
+let _animLast = state.anim;
+const _animQ = new Float64Array(6), _animQd = new Float64Array(6), _animQdd = new Float64Array(6);
+const _animOffQ = new Float64Array(6), _animOffQd = new Float64Array(6), _animOffQdd = new Float64Array(6);
+const _torsoQ = new Float64Array(6), _torsoQd = new Float64Array(6), _torsoQdd = new Float64Array(6);
+const _animWorldPos = new Float64Array(3), _bodyWorldEuler = new Float64Array(3);
 
 let lastTime = performance.now();
 function loop(now) {
@@ -32,7 +32,6 @@ function loop(now) {
   const dtFrame = Math.min(0.033, Math.max(0.004, (now - lastTime) / 1000));
   lastTime = now;
   decayStaleSensorInput(now);
-  state.animT += dtFrame * (state.animSpeed * 1.5);
 
   const alphaPose = 1 - Math.exp(-8.5 * dtFrame);
   state.poseRotX += (state.poseTargetX - state.poseRotX) * alphaPose;
@@ -48,19 +47,10 @@ function loop(now) {
   const t0 = performance.now();
   const substeps = 12, h = (1 / 60) / substeps;
   const firmDamp = 0.75 + 0.25 * state.firmness;
-  // Keep damping ratio zeta = lambda/(2*omega_n) physically consistent as larger mass lowers omega_n (~sizeScale^-0.42)
-  const sizeDamp = state.sizeScale > 1.0 ? Math.pow(state.sizeScale, -0.42) : 1.0;
+  // Keep damping ratio zeta = lambda/(2*omega_n) physically consistent as larger mass (volume or fat density) lowers omega_n
+  const effMassScale = state.sizeScale * (state.fatDensity / RHO_FAT);
+  const sizeDamp = effMassScale > 1.0 ? Math.pow(effMassScale, -0.42) : 1.0;
   const damp = Math.exp(-4.6 * firmDamp * sizeDamp * h), dampRel = Math.exp(-11.2 * firmDamp * (0.55 + 0.45 * sizeDamp) * h);
-  const drv = computeAnimationForces(state.animT);
-
-  // Advance smooth animation torso pose first so physics and visuals share the exact same 720 Hz relative motion vs fixed fixtures
-  _prevBasePos.copy(_basePos);
-  _prevBaseRotX = _baseRotX; _prevBaseRotY = _baseRotY; _prevBaseRotZ = _baseRotZ;
-  _tmpVisPos.set(drv.visPos[0], drv.visPos[1], drv.visPos[2]);
-  _basePos.lerp(_tmpVisPos, 0.25);
-  _baseRotX += (drv.visRot[0] - _baseRotX) * 0.25;
-  _baseRotY += (drv.visRot[1] - _baseRotY) * 0.25;
-  _baseRotZ += (drv.visRot[2] - _baseRotZ) * 0.25;
 
   // World-fixed (fixtureGroup) definitions of front glass, left/right side glass, and thin interactive rod
   const fixGlass = computeSafeGlassPlane(state.glassPct, state.glassPitch, state.glassYaw, state.glassFric, state.sizeScale, _fixGlassObj);
@@ -76,27 +66,55 @@ function loop(now) {
     BRA.getShoulderAnchor( 1, _braShAncR);
     shAncL = _braShAncL; shAncR = _braShAncR;
   }
-  const cosP = Math.cos(state.poseRotX), sinP = Math.sin(state.poseRotX);
-  const cosZ = Math.cos(state.poseRotZ), sinZ = Math.sin(state.poseRotZ);
   const pd = state.pad;
   let bodyGlass = null, bodySide = null, bodyRod = null;
   const invSub = 1.0 / substeps;
+  const animRate = 1.5 * state.animSpeed;
+  const dAnimT = dtFrame * invSub * animRate;
+  const wc = 14.0, wc2 = wc * wc, twoWc = 2.0 * wc;
+  const sVisX = (state.sensorOn && state.sCount > 0) ? clamp(-state.sLin[0] * 0.0008, -0.025, 0.025) : 0.0;
+  const sVisY = (state.sensorOn && state.sCount > 0) ? clamp(-state.sLin[1] * 0.0008, -0.025, 0.025) : 0.0;
+  const sVisZ = (state.sensorOn && state.sCount > 0) ? clamp(-state.sLin[2] * 0.0008, -0.025, 0.025) : 0.0;
   const rodMaxStep = Math.min(0.42 * Math.min(state.rod.radius, state.rod.prevRadius), 0.0038);
   const rodMaxAng = rodMaxStep / Math.max(0.08, 0.5 * state.rod.length);
   const rodMaxRadStep = 0.0012;
 
   for (let s = 0; s < substeps; s++) {
     stepPadEasing(h);
-    const alphaSub = (s + 1) * invSub;
-    const bTx = _prevBasePos.x + (_basePos.x - _prevBasePos.x) * alphaSub + pd.p[0];
-    const bTy = _prevBasePos.y + (_basePos.y - _prevBasePos.y) * alphaSub + pd.p[1];
-    const bTz = _prevBasePos.z + (_basePos.z - _prevBasePos.z) * alphaSub;
-    const bRx = _prevBaseRotX + (_baseRotX - _prevBaseRotX) * alphaSub;
-    const bRy = _prevBaseRotY + (_baseRotY - _prevBaseRotY) * alphaSub;
-    const bRz = _prevBaseRotZ + (_baseRotZ - _prevBaseRotZ) * alphaSub;
+    state.animT += dAnimT;
+    evalAnimationTorsoKinematics(state.anim, state.animT, animRate, _animQ, _animQd, _animQdd);
+    if (state.anim !== _animLast) {
+      _animLast = state.anim;
+      for (let k = 0; k < 6; k++) {
+        _animOffQ[k] = _torsoQ[k] - _animQ[k];
+        _animOffQd[k] = _torsoQd[k] - _animQd[k];
+      }
+    }
+    for (let k = 0; k < 6; k++) {
+      let qO = _animOffQ[k], vO = _animOffQd[k], aO = 0.0;
+      if (Math.abs(qO) > 1e-10 || Math.abs(vO) > 1e-10) {
+        aO = -wc2 * qO - twoWc * vO;
+        vO += h * aO;
+        qO += h * vO;
+      } else {
+        qO = 0.0; vO = 0.0;
+      }
+      _animOffQ[k] = qO; _animOffQd[k] = vO; _animOffQdd[k] = aO;
+      _torsoQ[k]   = _animQ[k]   + qO;
+      _torsoQd[k]  = _animQd[k]  + vO;
+      _torsoQdd[k] = _animQdd[k] + aO;
+    }
 
-    if (fixGlass !== null || squeezeX !== null || rodOn) {
-      updateFixToBodyTransform(state.poseRotX, state.poseRotZ, bTx, bTy, bTz, state.poseRotX + bRx, bRy, state.poseRotZ + bRz, _fixXform);
+    const needFix = (fixGlass !== null || squeezeX !== null || rodOn);
+    if (needFix || s === substeps - 1) {
+      composePoseAndAnimWorld(state.poseRotX, state.poseRotZ, _torsoQ, _animWorldPos, _bodyWorldEuler);
+    }
+
+    if (needFix) {
+      const bTx = _animWorldPos[0] + pd.p[0] + sVisX;
+      const bTy = _animWorldPos[1] + pd.p[1] + sVisY;
+      const bTz = _animWorldPos[2] + pd.p[2] + sVisZ;
+      updateFixToBodyTransform(state.poseRotX, state.poseRotZ, bTx, bTy, bTz, _bodyWorldEuler[0], _bodyWorldEuler[1], _bodyWorldEuler[2], _fixXform);
       bodyGlass = fixGlass !== null ? transformGlassPlaneToBody(fixGlass, _fixXform, _bodyGlassObj) : null;
       bodySide  = squeezeX !== null ? transformSideGlassToBody(squeezeX, state.glassFric, _fixXform, _bodySideObj) : null;
       if (rodOn) {
@@ -139,31 +157,27 @@ function loop(now) {
       bodyGlass = null; bodySide = null; bodyRod = null;
     }
 
-    const pax = state.padAcc[0], pay = state.padAcc[1];
-    const padLX = pax * cosZ + pay * cosP * sinZ;
-    const padLY = -pax * sinZ + pay * cosP * cosZ;
-    const padLZ = -pay * sinP;
-    _gLSub[0] = clamp(drv.gL[0] + padLX, -48, 48);
-    _gLSub[1] = clamp(drv.gL[1] + padLY, -52, 52);
-    _gLSub[2] = clamp(drv.gL[2] + padLZ, -48, 48);
-    _gRSub[0] = clamp(drv.gR[0] + padLX, -48, 48);
-    _gRSub[1] = clamp(drv.gR[1] + padLY, -52, 52);
-    _gRSub[2] = clamp(drv.gR[2] + padLZ, -48, 48);
-    stepPatchV14_4(patchL, state.stretch, state.cut, state.sizeScale, _gLSub, bodyGlass, bodySide, state.touch, h, damp, dampRel, braSup, braGat, state.firmness, shAncL, bodyRod);
-    stepPatchV14_4(patchR, state.stretch, state.cut, state.sizeScale, _gRSub, bodyGlass, bodySide, state.touch, h, damp, dampRel, braSup, braGat, state.firmness, shAncR, bodyRod);
+    // Separate pure Earth gravity (gGrav) from exact per-vertex non-inertial coordinate transform forces (_frameKin),
+    // both integrated jointly with elastic forces so static/dynamic equilibrium holds identically at any stiffness
+    computeTorsoFrameKinematics(_torsoQ, _torsoQd, _torsoQdd, state.padAcc[0], state.padAcc[1], state.padAcc[2], _frameKin);
+    stepPatchV14_4(patchL, state.stretch, state.cut, state.sizeScale, _frameKin.gGrav, bodyGlass, bodySide, state.touch, h, damp, dampRel, braSup, braGat, state.firmness, shAncL, bodyRod, _frameKin);
+    stepPatchV14_4(patchR, state.stretch, state.cut, state.sizeScale, _frameKin.gGrav, bodyGlass, bodySide, state.touch, h, damp, dampRel, braSup, braGat, state.firmness, shAncR, bodyRod, _frameKin);
     resolveBreastContact(patchL, patchR, state.sizeScale, h, bodyGlass, bodySide, bodyRod);
   }
 
-  // Sync visual puck, world-fixed fixtures (posture-only!), and animated torso
-  const puckPxX = clamp((pd.p[0] / pd.maxDisp) * pd.rw, -pd.rw, pd.rw);
-  const puckPxY = clamp(-(pd.p[1] / pd.maxDisp) * pd.rh, -pd.rh, pd.rh);
+  // Sync visual puck (projected into current camera right/up), world-fixed fixtures, and animated torso
+  getCameraRightUp(_camR, _camU);
+  const puckCamX = pd.p[0] * _camR[0] + pd.p[1] * _camR[1] + pd.p[2] * _camR[2];
+  const puckCamY = pd.p[0] * _camU[0] + pd.p[1] * _camU[1] + pd.p[2] * _camU[2];
+  const puckPxX = clamp((puckCamX / pd.maxDisp) * pd.rw, -pd.rw, pd.rw);
+  const puckPxY = clamp(-(puckCamY / pd.maxDisp) * pd.rh, -pd.rh, pd.rh);
   shakePuck.style.transform = `translate(${puckPxX.toFixed(2)}px, ${puckPxY.toFixed(2)}px)`;
 
   fixtureGroup.position.set(0, 0, 0);
   fixtureGroup.rotation.set(state.poseRotX, 0, state.poseRotZ);
 
-  worldGroup.position.set(_basePos.x + pd.p[0], _basePos.y + pd.p[1], _basePos.z);
-  worldGroup.rotation.set(state.poseRotX + _baseRotX, _baseRotY, state.poseRotZ + _baseRotZ);
+  worldGroup.position.set(_animWorldPos[0] + pd.p[0] + sVisX, _animWorldPos[1] + pd.p[1] + sVisY, _animWorldPos[2] + pd.p[2] + sVisZ);
+  worldGroup.rotation.set(_bodyWorldEuler[0], _bodyWorldEuler[1], _bodyWorldEuler[2]);
 
   // Update Front Glass visual (stationary in fixtureGroup, yielding only if ribcage physically touches it)
   if (fixGlass !== null && bodyGlass !== null) {

@@ -57,6 +57,10 @@ const UI_STRINGS = {
     "ja": "横向き",
     "en": "Side"
   },
+  "pose.inverted": {
+    "ja": "逆さま",
+    "en": "Upside down"
+  },
   "tab.motion": {
     "ja": "動き",
     "en": "Motion"

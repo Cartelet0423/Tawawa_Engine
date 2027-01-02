@@ -190,6 +190,7 @@ Adapted body mesh by HyeonE: CC BY 4.0. See docs/LICENSING.md.
       <button class="btn sm" data-g="supine" data-i18n="pose.supine">仰向け</button>
       <button class="btn sm" data-g="prone" data-i18n="pose.prone">うつ伏せ</button>
       <button class="btn sm" data-g="side" data-i18n="pose.side">横向き</button>
+      <button class="btn sm" data-g="inverted" data-i18n="pose.inverted">逆さま</button>
       <button class="btn sm" data-g="zero">0G</button>
     </div>
   </div>
@@ -539,6 +540,10 @@ const UI_STRINGS = {
   "pose.side": {
     "ja": "横向き",
     "en": "Side"
+  },
+  "pose.inverted": {
+    "ja": "逆さま",
+    "en": "Upside down"
   },
   "tab.motion": {
     "ja": "動き",
@@ -7967,9 +7972,9 @@ document.getElementById('rng-squeeze').oninput = e => {
 document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
   const m = b.dataset.g;
   document.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('active', x.dataset.g === m));
-  state.gravity = m === 'stand' ? [0,-9.81,0] : m === 'supine' ? [0,0,-9.81] : m === 'prone' ? [0,0,9.81] : m === 'side' ? [-9.81,0,0] : [0,0,0];
+  state.gravity = m === 'stand' ? [0,-9.81,0] : m === 'supine' ? [0,0,-9.81] : m === 'prone' ? [0,0,9.81] : m === 'side' ? [-9.81,0,0] : m === 'inverted' ? [0,9.81,0] : [0,0,0];
   state.poseTargetX = m === 'supine' ? -Math.PI * 0.5 : m === 'prone' ? Math.PI * 0.5 : 0;
-  state.poseTargetZ = m === 'side' ? Math.PI * 0.5 : 0;
+  state.poseTargetZ = m === 'side' ? Math.PI * 0.5 : m === 'inverted' ? Math.PI : 0;
   state.gMagTarget = m === 'zero' ? 0 : 9.81;
 });
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));

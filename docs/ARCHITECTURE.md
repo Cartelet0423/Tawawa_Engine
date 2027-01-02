@@ -47,16 +47,24 @@ For pinned chest-wall rim triangles, the piercing correction retains the inward-
 
 Glass re-projection in the affected late contact stages is limited to 6 mm per application. Bilateral contact now also runs anti-fold, sliver rescue and edge strain correction before another fixture/rib projection. The torso kinematics clamp individual angular velocity and acceleration components to ±14 rad/s and ±120 rad/s². These are the supplied discrete stabilization changes, not a continuous non-penetration guarantee.
 
+## Revision (11) physics notes
+
+The frame-loop damping uses `m = sizeScale * fatDensity / RHO_FAT` and `D = max(0.34, m^-0.76)` for `m > 1` (otherwise 1). The relative-velocity decay coefficient is `11.2 * firmDamp * (0.18 + 0.82 * D)`. The high-frequency velocity-Laplacian coefficient is `0.062 * max(0.28, effMScale^-0.78)` for `effMScale > 1`, otherwise 0.062, with the existing edge-weight stability cap retained. These are empirical damping adjustments, not a proof of constant modal damping ratios.
+
+Skin tension beyond the toe region now uses `24 * ex^2 + 120 * max(0, ex-0.24)^2`, with corresponding stiffness and damping changes. The toe threshold and maximum stretch ratio increase with size. For size multipliers above 1, the volume projection weights blend from `wIn15` toward `0.40 + 0.60*wIn`, reaching the latter at 2.2×. The sliver threshold uses local rest scale, anti-fold velocity absorption scales with correction distance, and the self-contact base distance is capped at 6.8 mm.
+
+The updated contact paths use bit flags for side fixtures, front glass, arm, rib and self-contact (1, 2, 4, 8, 16), and the final velocity damping branch counts distinct set bits instead of counting repeated projection passes. Revision (12) completes the bitmask conversion: rod contact sets bit 32, and a rod hit followed by rib projection sets bits 32 | 8 (40). Repeated rod projections therefore do not create additional contact categories or alias the self-contact bit (16). Late stabilization is gated by self-contact, rigid contact or folds, rather than by any positional correction alone. These changes do not establish continuous non-penetration or experimentally validate damping.
+
 ## Model sizes
 
 - Coarse body: 1,300 vertices, 2,458 triangles.
 - Render body: 7,272 vertices, 14,088 triangles (excluding caps and additional visual objects).
 - Each breast patch: 123 dynamic skin vertices, 436 edges, 401 bending hinges, 6 gland nodes and 15 duct edges.
 
-The tests execute the original solver with garment support disabled and rest-pose collision capsules, for thirteen conditions, including 3.2× volume supine and torso-driven walking, static rod contact and both gland-focus endpoints, both adipose-density endpoints and a mid-run density change. They also check that the cached tissue masses sum to the specified target masses. Targeted regression checks cover edge/face piercing direction for interior and pinned-rim faces and angular kinematics clipping. They do not verify WebGL, sensor permissions, changing shoulder poses, garment rendering, or medical validity.
+The tests execute the original solver with garment support disabled and rest-pose collision capsules, for thirteen conditions, including 3.2× volume supine and torso-driven walking, static rod contact and both gland-focus endpoints, both adipose-density endpoints and a mid-run density change. They also check that the cached tissue masses sum to the specified target masses. Targeted regression checks cover edge/face piercing direction for interior and pinned-rim faces angular kinematics clipping, and the final contact-mask damping branch. They do not verify WebGL, sensor permissions, changing shoulder poses, garment rendering, or medical validity.
 
 ## Build and maintenance
 
-`python3 scripts/build.py` produces `index.html` with byte-preserving concatenation. No minification, transpilation, CDN changes or runtime module fetches are introduced. The application remains a single HTML file plus the existing external Three.js dependency. Do not manually edit `index.html`; edit its inputs and rebuild. The physics, rig and rendering blocks retain the supplied v14.36 updates through revision (10); the release-only integration restores bilingual UI, attribution and the previous sensor filter. The solver is not a guaranteed continuous non-penetration method.
+`python3 scripts/build.py` produces `index.html` with byte-preserving concatenation. No minification, transpilation, CDN changes or runtime module fetches are introduced. The application remains a single HTML file plus the existing external Three.js dependency. Do not manually edit `index.html`; edit its inputs and rebuild. The physics, rig and rendering blocks retain the supplied v14.36 updates through revision (11); the release-only integration restores bilingual UI, attribution and the previous sensor filter. The solver is not a guaranteed continuous non-penetration method.
 
 UI strings are centralized in `src/app/i18n.js`. Static elements use `data-i18n`; dynamic messages use `setUIMessage(element, key, params)` to retain their current meaning when the locale changes. Language changes do not recreate the simulation or reset control values.

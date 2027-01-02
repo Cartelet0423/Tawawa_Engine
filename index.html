@@ -3603,7 +3603,7 @@ function patchRodSolidContact(p, rod, applyFric, xPrev) {
     }
     const nx = X[vi] + dx, ny = X[vi + 1] + dy, nz = X[vi + 2] + dz;
     X[vi] = nx; X[vi + 1] = ny; X[vi + 2] = nz;
-    contactFlag[i]++;
+    contactFlag[i] |= 32;
     if (xPrev && d2 > 1e-10) {
       const tHit = clamp(((nx - rAx) * rAbx + (ny - rAy) * rAby + (nz - rAz) * rAbz) * rInvAb2, 0, 1);
       const rsx = rDAx + tHit * (rDBx - rDAx);
@@ -3743,7 +3743,7 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   const fSurf = 0.40 + 0.60 * Math.min(firmness, 1.65);
   p._gammaPos = 24.0 * areaPos * 120.0 * fSurf;
   p._gammaConc = 340.0 * areaConc * 120.0 * fSurf;
-  p._toeStrain = 0.34 + 0.04 * Math.max(0, sLin - 1.0) + 0.15 * Math.max(cooperStretch, 0.75 * cooperCut);
+  p._toeStrain = 0.34 + 0.22 * Math.max(0, sLin - 1.0) + 0.15 * Math.max(cooperStretch, 0.75 * cooperCut);
   p._maxPocket = (0.060 + 0.120 * Math.max(cooperCut, 0.6 * cooperStretch)) * sLin;
 
   const nIn = p.nIn, inner3 = p.inner3, wIn = p.wIn, wIn15 = p.wIn15, massSkin = p.massSkin, cutOrder = p.cutOrder;
@@ -3814,6 +3814,7 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   p._sGland3 = lobeNorm;
   const cDeltaM = p._cDeltaM;
 
+  const volBlend = sizeScale > 1.0 ? Math.min(1.0, (sizeScale - 1.0) / 1.2) : 0.0;
   for (let i = 0; i < nIn; i++) {
     const wi = wIn[i];
     const miBase = cMEff[i] * skinNormBase;
@@ -3823,7 +3824,9 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
     cInvMGrav[i] = 1.0 / (mi * 1.35);
     const invMi = 1.0 / mi;
     cInvMEff[i] = invMi;
-    cInvMVol[i] = wIn15[i] * invMi;
+    // Smoothly approach symmetric mass-metric volume projection for >1.0x (eliminates non-conservative large-size rest drift)
+    const volW = wIn15[i] + volBlend * ((0.40 + 0.60 * wi) - wIn15[i]);
+    cInvMVol[i] = volW * invMi;
     cInvMContact[i] = wi * invMi;
   }
   for (let li = 0; li < 6; li++) {
@@ -3833,7 +3836,7 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
   const nE = p.nE, wEdge = p.wEdge, L0 = p.L0;
   const cLr = p._cLrEdge, cInvLr = p._cInvLrEdge;
   const cMinL = p._cEdgeMinL, cMaxL = p._cEdgeMaxL, cMinL2 = p._cEdgeMinL2, cMaxL2 = p._cEdgeMaxL2;
-  const maxStretchRatio = 1.58 + 0.18 * Math.max(cooperStretch, cooperCut);
+  const maxStretchRatio = 1.58 + 0.42 * Math.max(0, sLin - 1.0) + 0.18 * Math.max(cooperStretch, cooperCut);
   const minCompressRatio = 0.54;
   for (let ei = 0; ei < nE; ei++) {
     const we = wEdge[ei];
@@ -3845,9 +3848,10 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
     cMinL[ei] = mn; cMaxL[ei] = mx;
     cMinL2[ei] = mn * mn; cMaxL2[ei] = mx * mx;
   }
-  // Precompute stability-guaranteed momentum-conserving velocity Laplacian edge weights
+  // Precompute stability-guaranteed momentum-conserving velocity Laplacian edge weights (scaled with mass so heavy low-frequency modes aren't overdamped)
   const nInE = p.nInE, inELu = p.inELu, inELv = p.inELv, cVLW = p._cVelLapW;
-  const alphaHF = 0.062;
+  const effMScale = clampedScale * (p._rhoFat / RHO_FAT);
+  const alphaHF = 0.062 * (effMScale > 1.0 ? Math.max(0.28, Math.pow(effMScale, -0.78)) : 1.0);
   const sumW = p.bufKDiag; sumW.fill(0);
   for (let k = 0; k < nInE; k++) {
     const lu = inELu[k], lv = inELv[k];
@@ -3865,11 +3869,14 @@ function syncPatchParams(p, cooperStretch, cooperCut, sizeScale, firmness = 1.0)
     const rMax = rU > rV ? rU : rV;
     if (rMax > 0.72) cVLW[k] *= (0.72 / rMax);
   }
-  // Precompute minimum safe triangle double-area squared for active degenerate-triangle guard
+  // Precompute minimum safe triangle double-area squared using each triangle's actual local rest scale (avoids false sliver triggers on normal IMF drape)
   const nFP = p.nFP, triCr0 = p.triCr0, cTriMinCr2 = p._cTriMinCr2;
-  const areaScale = (isSmall ? (sLin * sLin) : (1.0 + 0.55 * (sEdge * sEdge - 1.0))) * 0.25;
+  const fLa = p.fLa, fLb = p.fLb, fLc = p.fLc;
   for (let k = 0; k < nFP; k++) {
-    const m = triCr0[k] * areaScale;
+    const la = fLa[k], lb = fLb[k], lc = fLc[k];
+    const wTri = ((la >= 0 ? wIn[la] : 0) + (lb >= 0 ? wIn[lb] : 0) + (lc >= 0 ? wIn[lc] : 0)) * (1.0 / 3.0);
+    const sLocT = 1.0 + (sEdge - 1.0) * wTri;
+    const m = triCr0[k] * sLocT * sLocT * 0.16;
     cTriMinCr2[k] = m * m;
   }
   // Precompute scaled minimum hinge opposite-vertex span (zero-dead-zone anti-fold barrier)
@@ -4086,7 +4093,7 @@ function patchStepGlandCooperEdges(p, firmness, invH) {
   const nE = p.nE, eU3 = p.eU3, eV3 = p.eV3, eLu = p.eLu, eLv = p.eLv, eLu3 = p.eLu3, eLv3 = p.eLv3;
   const cLrEdge = p._cLrEdge, cInvLrEdge = p._cInvLrEdge, toeStrain = p._toeStrain;
   const fElast = 0.50 + 0.50 * firmness;
-  const kToe = 0.38 * fElast, kJ = 120.0, kComp = 0.18 * fElast;
+  const kToe = 0.38 * fElast, kJ = 24.0, kJHi = 120.0, exKnee = 0.24, kComp = 0.18 * fElast;
   for (let ei = 0; ei < nE; ei++) {
     const u = eU3[ei], v = eV3[ei];
     const dx = X[u] - X[v], dy = X[u + 1] - X[v + 1], dz = X[u + 2] - X[v + 2];
@@ -4099,9 +4106,10 @@ function patchStepGlandCooperEdges(p, firmness, invH) {
     if (strain >= 0) {
       const exRaw = strain > toeStrain ? strain - toeStrain : 0;
       const ex = exRaw < 1.5 ? exRaw : (1.5 + 0.5 * (exRaw - 1.5));
-      fmag = (kToe * strain + kJ * ex * ex) / Lsafe;
-      ke = (kToe + 2.0 * kJ * ex) * invLr;
-      if (ex > 0) cNL = 0.045 * ex;
+      const ex2 = ex > exKnee ? (ex - exKnee) : 0;
+      fmag = (kToe * strain + kJ * ex * ex + kJHi * ex2 * ex2) / Lsafe;
+      ke = (kToe + 2.0 * kJ * ex + 2.0 * kJHi * ex2) * invLr;
+      if (ex > 0) cNL = 0.015 * ex + 0.045 * ex2;
     } else {
       const cexRaw = -strain > 0.32 ? -strain - 0.32 : 0;
       const cex = cexRaw < 0.65 ? cexRaw : 0.65;
@@ -4587,21 +4595,23 @@ function patchRescueSliverTriangles(p, xPrev = null) {
       const mOpp = lOpp >= 0 ? (wIn[lOpp] < 0.08 ? wIn[lOpp] / 0.08 : 1.0) : 0;
       const m0   = l0   >= 0 ? (wIn[l0]   < 0.08 ? wIn[l0]   / 0.08 : 1.0) : 0;
       const m1   = l1   >= 0 ? (wIn[l1]   < 0.08 ? wIn[l1]   / 0.08 : 1.0) : 0;
-      const push = Math.min(0.0024, 0.45 * (targetH - hLen)) / hLen;
+      const dPush = Math.min(0.0024, 0.45 * (targetH - hLen));
+      const push = dPush / hLen;
+      const dmpOpp = Math.min(0.55, dPush * 260.0), dmpBase = Math.min(0.35, dPush * 160.0);
       if (mOpp > 0.01) {
         const s = push * 0.72 * mOpp;
         X[pOpp] += hx * s; X[pOpp + 1] += hy * s; X[pOpp + 2] += hz * s;
-        if (xPrev) { const o = lOpp * 3; xPrev[o] += (X[pOpp] - xPrev[o]) * 0.55; xPrev[o + 1] += (X[pOpp + 1] - xPrev[o + 1]) * 0.55; xPrev[o + 2] += (X[pOpp + 2] - xPrev[o + 2]) * 0.55; }
+        if (xPrev) { const o = lOpp * 3; xPrev[o] += (X[pOpp] - xPrev[o]) * dmpOpp; xPrev[o + 1] += (X[pOpp + 1] - xPrev[o + 1]) * dmpOpp; xPrev[o + 2] += (X[pOpp + 2] - xPrev[o + 2]) * dmpOpp; }
       }
       if (m0 > 0.01) {
         const s = -push * 0.14 * m0;
         X[p0] += hx * s; X[p0 + 1] += hy * s; X[p0 + 2] += hz * s;
-        if (xPrev) { const o = l0 * 3; xPrev[o] += (X[p0] - xPrev[o]) * 0.35; xPrev[o + 1] += (X[p0 + 1] - xPrev[o + 1]) * 0.35; xPrev[o + 2] += (X[p0 + 2] - xPrev[o + 2]) * 0.35; }
+        if (xPrev) { const o = l0 * 3; xPrev[o] += (X[p0] - xPrev[o]) * dmpBase; xPrev[o + 1] += (X[p0 + 1] - xPrev[o + 1]) * dmpBase; xPrev[o + 2] += (X[p0 + 2] - xPrev[o + 2]) * dmpBase; }
       }
       if (m1 > 0.01) {
         const s = -push * 0.14 * m1;
         X[p1] += hx * s; X[p1 + 1] += hy * s; X[p1 + 2] += hz * s;
-        if (xPrev) { const o = l1 * 3; xPrev[o] += (X[p1] - xPrev[o]) * 0.35; xPrev[o + 1] += (X[p1 + 1] - xPrev[o + 1]) * 0.35; xPrev[o + 2] += (X[p1 + 2] - xPrev[o + 2]) * 0.35; }
+        if (xPrev) { const o = l1 * 3; xPrev[o] += (X[p1] - xPrev[o]) * dmpBase; xPrev[o + 1] += (X[p1 + 1] - xPrev[o + 1]) * dmpBase; xPrev[o + 2] += (X[p1 + 2] - xPrev[o + 2]) * dmpBase; }
       }
     }
   }
@@ -4818,7 +4828,7 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck, allowLaplacian = fal
   }
 
   const sEdge = p._scEdgeScale;
-  const dSelfBase = clamp(0.0072 * sEdge, 0.0044, 0.0098);
+  const dSelfBase = clamp(0.0068 * Math.min(1.0, sEdge), 0.0044, 0.0068);
   let anySelf = false;
   let cleared = false;
 
@@ -4956,7 +4966,7 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck, allowLaplacian = fal
         }
         const nx = X[vi] + dx, ny = X[vi + 1] + dy, nz = X[vi + 2] + dz;
         X[vi] = nx; X[vi + 1] = ny; X[vi + 2] = nz;
-        contactFlag[i]++;
+        contactFlag[i] |= 16;
         if (xPrev && d2 > 1e-10) {
           const dampX = Math.min(0.75, Math.sqrt(d2) * 180.0);
           xPrev[o]     += (nx - xPrev[o])     * dampX;
@@ -5024,7 +5034,7 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck, allowLaplacian = fal
           }
           const nx = X[vi] + dx, ny = X[vi + 1] + dy, nz = X[vi + 2] + dz;
           X[vi] = nx; X[vi + 1] = ny; X[vi + 2] = nz;
-          contactFlag[i]++;
+          contactFlag[i] |= 16;
           if (xPrev && d2 > 1e-10) {
             const dmp = (fl === 1 ? 0.65 : 0.35) * Math.min(1.0, 0.35 + 0.65 * sev);
             xPrev[o]     += (nx - xPrev[o])     * dmp;
@@ -5052,7 +5062,7 @@ function patchResolveSelfCollision(p, xPrev, forceTriCheck, allowLaplacian = fal
       }
       const nx = X[vi] + dx, ny = X[vi + 1] + dy, nz = X[vi + 2] + dz;
       X[vi] = nx; X[vi + 1] = ny; X[vi + 2] = nz;
-      contactFlag[i]++;
+      contactFlag[i] |= 16;
       if (xPrev && d2 > 1e-10) {
         const dampX = Math.min(0.75, Math.sqrt(d2) * 180.0);
         xPrev[o]     += (nx - xPrev[o])     * dampX;
@@ -5186,7 +5196,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
               px -= pushS * snx; py -= pushS * sny; pz -= pushS * snz;
               pz += pushS * 0.20 * sRib;
               X[vi] = px; X[vi + 1] = py; X[vi + 2] = pz;
-              contactFlag[i]++;
+              contactFlag[i] |= 1;
               if (vp === 0 && sMu > 1e-4) {
                 let xpv0 = xPrev[o], xpv1 = xPrev[o + 1], xpv2 = xPrev[o + 2];
                 if (sRst) {
@@ -5215,7 +5225,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
               px += dxSq;
               pz += Math.abs(dxSq) * 0.22 * sRib;
               X[vi] = px; X[vi + 2] = pz;
-              contactFlag[i]++;
+              contactFlag[i] |= 1;
             }
           }
         }
@@ -5228,7 +5238,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
           const pushG = dG < 0.008 ? dG : 0.008;
           px -= pushG * gnx; py -= pushG * gny; pz -= pushG * gnz;
           X[vi] = px; X[vi + 1] = py; X[vi + 2] = pz;
-          contactFlag[i]++;
+          contactFlag[i] |= 2;
           if (vp === 1) {
             // Strictly contracting normal-rebound kill on glass pass-1 (kills static glass buzz without fake kick!)
             const vnG = (px - xPrev[o]) * (-gnx) + (py - xPrev[o + 1]) * (-gny) + (pz - xPrev[o + 2]) * (-gnz);
@@ -5265,7 +5275,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
         const refZ = Math.max(oz + 0.050, pz + 0.020);
         if (projectArmCapsules(X, vi, 0.001, wArm, 0.0, refY, refZ, null)) {
           px = X[vi]; py = X[vi + 1]; pz = X[vi + 2];
-          contactFlag[i]++;
+          contactFlag[i] |= 4;
           xPrev[o]     = xPrev[o]     * 0.5 + px * 0.5;
           xPrev[o + 1] = xPrev[o + 1] * 0.5 + py * 0.5;
           xPrev[o + 2] = xPrev[o + 2] * 0.5 + pz * 0.5;
@@ -5291,7 +5301,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
           const push = mc - dist;
           const nxR = px + push * unx, nyR = py + push * uny, nzR = pz + push * unz;
           X[vi] = nxR; X[vi + 1] = nyR; X[vi + 2] = nzR;
-          contactFlag[i]++;
+          contactFlag[i] |= 8;
           // Strictly contracting outward-rebound kill on ribcage bone (never acts as trampoline, never kicks inward)
           const vnR = (nxR - xPrev[o]) * unx + (nyR - xPrev[o + 1]) * uny + (nzR - xPrev[o + 2]) * unz;
           if (vnR > 0) {
@@ -5309,7 +5319,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
       for (let i = 0; i < nIn; i++) {
         const vi = inner3[i];
         if (projectRibcage3D(X, vi, ribClear[i], null)) {
-          contactFlag[i]++;
+          contactFlag[i] |= (rodHit[i] > 0 ? 40 : 8);
           const o = i * 3;
           const dmpR = rodHit[i] > 0 ? 0.65 : 0.35;
           xPrev[o]     += (X[vi]     - xPrev[o])     * dmpR;
@@ -5326,13 +5336,13 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
     }
     if (vp === 1) {
       let postMoved = patchResolveSelfCollision(p, xPrev, hasRigids || hadFold || !!p._hadSelf, hasExtRigid);
-      if (postMoved || hasRigids || hadFold) {
+      if (p._hadSelf || hasRigids || hadFold) {
         const f2 = patchEnforceAntiFold(p, 0.0036, xPrev);
         if (f2) { postMoved = true; hadFold = true; }
         patchRescueSliverTriangles(p, xPrev);
         if (patchLimitEdgeStrain(p, 0.48, 0.0025, xPrev, 0.45)) postMoved = true;
       }
-      if (postMoved) {
+      if (p._hadSelf || hasRigids || hadFold) {
         if (hasRod) patchRodSolidContact(p, rod, false, xPrev);
         for (let i = 0; i < nIn; i++) {
           const vi = inner3[i], o = i * 3;
@@ -5347,7 +5357,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
             const dSR = (X[vi] - sRx) * sRnx + (X[vi + 1] - sRy) * sRny + (X[vi + 2] - sRz) * sRnz;
             if (dSR > 0) { const pS = dSR < 0.006 ? dSR : 0.006; X[vi] -= pS * sRnx; X[vi + 1] -= pS * sRny; X[vi + 2] -= pS * sRnz; clamped = true; }
           }
-          if (projectRibcage3D(X, vi, ribClear[i], null)) { contactFlag[i]++; clamped = true; }
+          if (projectRibcage3D(X, vi, ribClear[i], null)) { contactFlag[i] |= 8; clamped = true; }
           if (clamped) {
             // Strictly contracting damping on post-step obstacle re-clamp (zero buzz, zero sign inversion!)
             xPrev[o]     += (X[vi]     - xPrev[o])     * 0.55;
@@ -5356,7 +5366,7 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
           }
         }
       }
-      p._hadFold = hadFold || postMoved;
+      p._hadFold = hadFold || !!p._hadSelf;
     }
     p.lastVol = volCurr > 0 ? volCurr : 0;
   }
@@ -5383,8 +5393,9 @@ function patchStepXPBD(p, glassPlane, squeezeX, armNearAny, h, invH, nActiveFold
     let vy = (x1 - xPrev[o + 1]) * invH;
     let vz = (x2 - xPrev[o + 2]) * invH;
     const cf = contactFlag[i];
-    if (cf >= 2) {
-      const cDamp = cf >= 3 ? 0.42 : 0.68;
+    if ((cf & (cf - 1)) !== 0) { // truly pinched between >= 2 distinct contact surfaces (never single-surface ribcage sliding!)
+      const cf2 = cf & (cf - 1);
+      const cDamp = (cf2 & (cf2 - 1)) !== 0 ? 0.42 : 0.68;
       vx *= cDamp; vy *= cDamp; vz *= cDamp;
     }
     const vm2 = vx * vx + vy * vy + vz * vz;
@@ -8102,8 +8113,8 @@ function loop(now) {
   const firmDamp = 0.75 + 0.25 * state.firmness;
   // Keep damping ratio zeta = lambda/(2*omega_n) physically consistent as larger mass (volume or fat density) lowers omega_n
   const effMassScale = state.sizeScale * (state.fatDensity / RHO_FAT);
-  const sizeDamp = effMassScale > 1.0 ? Math.pow(effMassScale, -0.42) : 1.0;
-  const damp = Math.exp(-4.6 * firmDamp * sizeDamp * h), dampRel = Math.exp(-11.2 * firmDamp * (0.55 + 0.45 * sizeDamp) * h);
+  const sizeDamp = effMassScale > 1.0 ? Math.max(0.34, Math.pow(effMassScale, -0.76)) : 1.0;
+  const damp = Math.exp(-4.6 * firmDamp * sizeDamp * h), dampRel = Math.exp(-11.2 * firmDamp * (0.18 + 0.82 * sizeDamp) * h);
 
   // World-fixed (fixtureGroup) definitions of front glass, left/right side glass, and thin interactive rod
   const fixGlass = computeSafeGlassPlane(state.glassPct, state.glassPitch, state.glassYaw, state.glassFric, state.sizeScale, _fixGlassObj);

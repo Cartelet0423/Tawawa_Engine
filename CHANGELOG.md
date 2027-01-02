@@ -1,5 +1,18 @@
 # Changelog
 
+## 2027-01-02 — v14.36 revision (12)
+
+- Import the supplied two-line rod-contact bitmask correction: assign rod contact bit 32 and use 40 (32 | 8) for combined rod/rib contact.
+- Extend regression checks for repeated rod contact and mixed contact masks; retain all other application source modules unchanged.
+
+## 2027-01-02 — v14.36 revision (11)
+
+- Import the supplied oscillation-damping adjustment: stronger mass-dependent reduction of global and relative velocity damping, and mass-scaled high-frequency velocity Laplacian weights.
+- Revise skin tensile strain stiffening to a two-stage quadratic response and increase size-dependent toe strain and stretch limit.
+- Blend volume-projection weights with size, use local rest-area thresholds for sliver rescue, cap self-contact thickness, and scale anti-fold velocity absorption by correction distance.
+- Track contact categories by bitmask in the updated contact paths and gate late stabilization on actual self-contact, rigid contact or folds. Retain the supplied rod increment path unchanged.
+- Preserve release localization, sensor filtering and rendering; align smoke-test damping with the frame loop and check the contact-mask damping branch.
+
 ## 2027-01-02 — v14.36 revision (10)
 
 - Import the supplied self-intersection regression fixes: separate pinned-rim and interior edge/face piercing correction; enable targeted interior Laplacian unfolding without rigid obstacles.

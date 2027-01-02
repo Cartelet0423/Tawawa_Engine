@@ -49,8 +49,8 @@ function loop(now) {
   const firmDamp = 0.75 + 0.25 * state.firmness;
   // Keep damping ratio zeta = lambda/(2*omega_n) physically consistent as larger mass (volume or fat density) lowers omega_n
   const effMassScale = state.sizeScale * (state.fatDensity / RHO_FAT);
-  const sizeDamp = effMassScale > 1.0 ? Math.pow(effMassScale, -0.42) : 1.0;
-  const damp = Math.exp(-4.6 * firmDamp * sizeDamp * h), dampRel = Math.exp(-11.2 * firmDamp * (0.55 + 0.45 * sizeDamp) * h);
+  const sizeDamp = effMassScale > 1.0 ? Math.max(0.34, Math.pow(effMassScale, -0.76)) : 1.0;
+  const damp = Math.exp(-4.6 * firmDamp * sizeDamp * h), dampRel = Math.exp(-11.2 * firmDamp * (0.18 + 0.82 * sizeDamp) * h);
 
   // World-fixed (fixtureGroup) definitions of front glass, left/right side glass, and thin interactive rod
   const fixGlass = computeSafeGlassPlane(state.glassPct, state.glassPitch, state.glassYaw, state.glassFric, state.sizeScale, _fixGlassObj);
